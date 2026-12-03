@@ -16,7 +16,8 @@ the panel stays hidden, and Files stays the page in front until you pick Fizzy.
 
 `"content": { "mod": "fizzy", "props": { "bare": true } }` drops the panel's own border, rounded corners and
 background, so the layout's surface shows through, and makes its header 32 px with no line under it, as Herdr's
-`files` and `changes` do with the same prop. Herdr 0.1.19's `main` gives its panels a shared rounded sheet and
+`files` and `changes` do with the same prop. The header sits 8 px below the surface's top edge, so its round buttons
+keep the same gap above them as in the framed panel. Herdr 0.1.19's `main` gives its panels a shared rounded sheet and
 sets `bare` on each.
 
 [`add-fizzy.jq`](add-fizzy.jq) makes that change:

@@ -163,16 +163,17 @@ async function searchFor(m, words) {
 
 const frameOf = tree => {
   const panel = must(tree, "fizzy"), header = panel.kids[0];
-  return { rounded: panel.style.rounded, bg: panel.style.bg, border: panel.style.border_1, header: header.style.h, line: header.style.border_b };
+  return { rounded: panel.style.rounded, bg: panel.style.bg, border: panel.style.border_1, header: header.style.h, gap: header.style.mt, line: header.style.border_b };
 };
 
-test("the panel draws its own card; a layout block with props.bare drops it for a 32 px header with no line, as Herdr's files does", async () => {
-  assert.deepEqual(frameOf(await (await mount()).draw()), { rounded: 10, bg: "background", border: true, header: 46, line: 1 });
+test("the panel draws its own card; a layout block with props.bare drops it for a 32 px header 8 px below the sheet's edge, with no line", async () => {
+  assert.deepEqual(frameOf(await (await mount()).draw()), { rounded: 10, bg: "background", border: true, header: 46, gap: undefined, line: 1 });
   state.props = { bare: true };
   const m = await mount();
-  assert.deepEqual(frameOf(await m.draw()), { rounded: undefined, bg: undefined, border: undefined, header: 32, line: undefined });
+  assert.deepEqual(frameOf(await m.draw()), { rounded: undefined, bg: undefined, border: undefined, header: 32, gap: 8, line: undefined });
   click(await m.draw(), "fizzy-open-settings", m.cx);
-  assert.deepEqual([frameOf(await m.draw()).header, frameOf(await m.draw()).line], [32, undefined], "every header the panel shows");
+  const { header, gap, line } = frameOf(await m.draw());
+  assert.deepEqual([header, gap, line], [32, 8, undefined], "every header the panel shows");
 });
 
 test("under herdr-app check the panel draws but asks nothing: no CLI, no file work, no timers", async () => {

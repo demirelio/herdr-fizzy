@@ -2389,7 +2389,9 @@ export default class Fizzy extends View {
 
   headerBar(t) {
     const bare = bareInLayout();
-    return h_flex().h(bare ? 32 : 46).flex_none().items_center().when(!bare, el => el.border_b(1).border_color(t.border));
+    return h_flex().h(bare ? 32 : 46).flex_none().items_center()
+      .when(bare, el => el.mt(8))
+      .when(!bare, el => el.border_b(1).border_color(t.border));
   }
 
   header(t, cx) {
