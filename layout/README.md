@@ -14,6 +14,11 @@ It goes last in the `children` of the stack whose `id` is `panel-body` (`"type":
 the mod and the tab bar's Fizzy button look for `panel`, `panel-body` and the page id `fizzy`. Nothing else changes:
 the panel stays hidden, and Files stays the page in front until you pick Fizzy.
 
+`"content": { "mod": "fizzy", "props": { "bare": true } }` drops the panel's own border, rounded corners and
+background, so the layout's surface shows through, and makes its header 32 px with no line under it, as Herdr's
+`files` and `changes` do with the same prop. Herdr 0.1.19's `main` gives its panels a shared rounded sheet and
+sets `bare` on each.
+
 [`add-fizzy.jq`](add-fizzy.jq) makes that change:
 
 - it adds the block once (a second run changes nothing);

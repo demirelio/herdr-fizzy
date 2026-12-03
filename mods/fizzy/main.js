@@ -35,6 +35,7 @@ const CARD_REFS = 300, LOOKUP_DELAY = 300;
 // beside a three-digit Inbox badge they would not fit on one line otherwise.
 const NARROW = 340, WIDE = 440;
 const ROUND = 30;
+const bareInLayout = () => props()?.bare === true;
 // At SEARCH_WIDE the centered views leave the inline search field about 130 px.
 const SEARCH_WIDE = 560;
 const BOARD_FILTERS = [{ key: "mine", icon: "user", tip: "My cards" }, { key: "golden", icon: "star", tip: "Golden cards" }, { key: "pinned", icon: "pin", tip: "Pinned cards" }];
@@ -2386,10 +2387,15 @@ export default class Fizzy extends View {
     return program?.tint ? svg(path).size(size).flex_none().text_color(t.muted) : image(path).size(size).flex_none();
   }
 
+  headerBar(t) {
+    const bare = bareInLayout();
+    return h_flex().h(bare ? 32 : 46).flex_none().items_center().when(!bare, el => el.border_b(1).border_color(t.border));
+  }
+
   header(t, cx) {
     if (this.settingsOpen) {
       const page = SETTINGS.find(s => s.id === this.settingsPage);
-      return h_flex().h(46).flex_none().px(12).gap(10).items_center().border_b(1).border_color(t.border)
+      return this.headerBar(t).px(12).gap(10)
         .child(this.roundButton(t, "fizzy-back", "arrow-left", page ? "Settings" : "Back", cx => this.settingsBack(cx)))
         .child(div().flex_1().min_w(0).truncate().font_semibold().child(page?.title ?? "Settings"));
     }
@@ -2397,7 +2403,7 @@ export default class Fizzy extends View {
       const d = this.detail, c = d.card ?? d.summary, n = d.number;
       const pinned = this.pinOf(n), watching = this.watchOf(n), golden = c.golden;
       const board = c.board?.id ? c.board : null;
-      return h_flex().h(46).flex_none().px(12).gap(6).items_center().border_b(1).border_color(t.border)
+      return this.headerBar(t).px(12).gap(6)
         .child(this.roundButton(t, "fizzy-back", "arrow-left", "Back", cx => this.goBack(cx)))
         .when(Boolean(board?.name), el => el.child(h_flex().id("fizzy-to-board").min_w(0).h(ROUND).px(12).gap(6).items_center().rounded_full().border_1().border_color(t.input)
           .cursor_pointer().text_size(textPx(12)).font_medium().text_color(t.muted).hover(s => s.bg(t.hover).text_color(t.foreground))
@@ -2415,12 +2421,12 @@ export default class Fizzy extends View {
         .child(this.roundButton(t, "fizzy-card-menu", "more", "More", cx => this.withCard(cx, (card, cx) => this.showCardMenu(card, cx))));
     }
     if (this.search && !this.inlineSearch) {
-      return h_flex().h(46).flex_none().px(12).gap(6).items_center().border_b(1).border_color(t.border)
+      return this.headerBar(t).px(12).gap(6)
         .child(this.roundButton(t, "fizzy-search-back", "arrow-left", "Back", cx => this.closeSearch(cx)))
         .child(this.searchBox(t));
     }
     // Both sides flex equally, so the view group stays centered while they fit.
-    return h_flex().h(46).flex_none().px(this.narrow ? 10 : 12).gap(this.narrow ? 4 : 8).items_center().border_b(1).border_color(t.border)
+    return this.headerBar(t).px(this.narrow ? 10 : 12).gap(this.narrow ? 4 : 8)
       .child(h_flex().flex_1().items_center()
         .child(this.inlineSearch ? this.searchBox(t) : this.roundButton(t, "fizzy-search-open", "search", "Search all boards", cx => this.openSearch(cx))))
       .child(h_flex().id("fizzy-views").flex_none().p(2).gap(2).items_center().rounded_full().border_1().border_color(t.input)
@@ -3490,7 +3496,8 @@ export default class Fizzy extends View {
     }
     const t = theme(), d = this.detail, picking = this.selected.size > 0;
     const lists = !this.settingsOpen && !d, fresh = Boolean(d) && this.fresh === d.number;
-    return v_flex().id("fizzy").size_full().min_h(0).rounded(10).overflow_hidden().bg(t.background).border_1().border_color(t.border).text_color(t.foreground).text_size(textPx(13))
+    return v_flex().id("fizzy").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(textPx(13))
+      .when(!bareInLayout(), el => el.rounded(10).bg(t.background).border_1().border_color(t.border))
       .on_size_change((size, cx) => {
         const layoutNow = () => [this.narrow, this.wide, this.inlineSearch, this.sideBySide(), this.board ? this.openKeys(this.board).length : 0].join();
         const was = layoutNow(), wasSide = this.sideBySide();
