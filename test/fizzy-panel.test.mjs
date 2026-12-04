@@ -3163,6 +3163,111 @@ test("a hidden panel does not poll its view; when it shows again it reads at onc
   assert.ok(acct.log.length > shown, "and the poll runs again");
 });
 
+const FIVE_MINUTES = 5 * 60000;
+const herdrShows = visible => { state.window = { ...state.window, visible }; };
+async function fireEveryTimerOver(cx, ms) {
+  for (const t of cx.timers.filter(x => !x.after)) for (let i = 0; i < Math.max(1, Math.floor(ms / t.ms)); i++) t.fn(cx);
+  await cx.settle();
+}
+const askedSince = from => acct.log.slice(from).map(a => a.slice(0, 2).join(" "));
+
+test("while Herdr is hidden (window().visible false) no timer reads or runs anything, for five minutes: no CLI, no photo, no shared value, no request", async () => {
+  const { view, cx, draw } = await mount();
+  await draw();
+  view.wanted.set(TEAMMATE.id, "https://example.com/teammate.png");
+  state.shared["fizzy.request"] = { id: "search-1", op: { kind: "search" } };
+  const execs = calls.exec.length, sets = calls.setShared.length;
+  herdrShows(false);
+  await fireEveryTimerOver(cx, FIVE_MINUTES);
+  assert.deepEqual(calls.exec.slice(execs), []);
+  assert.deepEqual(calls.setShared.slice(sets), []);
+  assert.equal(view.search, null, "the request waits for Herdr");
+  herdrShows(true);
+  await timer(cx, REQUEST_EVERY).fn(cx);
+  await cx.settle();
+  assert.ok(calls.exec.slice(execs).some(c => c.command === "sh"), "back: the photo is fetched");
+  assert.notEqual(view.search, null, "and the request is taken");
+});
+
+test("back from hidden, the first timer to look reads the unread notifications at once, so the tab bar's dot is right, and the view in sight; once", async () => {
+  const { view, cx, draw } = await mount();
+  await draw();
+  herdrShows(false);
+  await fireEveryTimerOver(cx, FIVE_MINUTES);
+  acct.notifications[0].read = true;
+  const before = acct.log.length;
+  herdrShows(true);
+  timer(cx, 1000).fn(cx);
+  await cx.settle();
+  assert.equal(state.shared["fizzy.unread"], 1, "the dot's count, at once");
+  assert.equal(askedSince(before).filter(a => a === "notification tray").length, 1);
+  assert.ok(askedSince(before).includes("card list"), "the board in sight is read too");
+  const read = acct.log.length;
+  drawn(view, cx);
+  timer(cx, 1000).fn(cx);
+  await cx.settle();
+  assert.equal(acct.log.length, read, "nothing is read twice");
+});
+
+test("back from hidden, a draw that comes before any timer reads at once what the timers skipped, and the timers then ask nothing more", async () => {
+  const { view, cx, draw } = await mount();
+  await draw();
+  herdrShows(false);
+  await fireEveryTimerOver(cx, FIVE_MINUTES);
+  acct.notifications[0].read = true;
+  const before = acct.log.length;
+  herdrShows(true);
+  drawn(view, cx);
+  await cx.settle();
+  assert.equal(state.shared["fizzy.unread"], 1);
+  assert.deepEqual(askedSince(before).filter(a => a === "notification tray" || a === "card list").sort(), ["card list", "notification tray"]);
+  const read = acct.log.length;
+  timer(cx, 1000).fn(cx);
+  drawn(view, cx);
+  await cx.settle();
+  assert.equal(acct.log.length, read);
+});
+
+test("back from hidden with the Fizzy page out of sight: the unread count and the people's daily read that fell meanwhile are read, not the view", async () => {
+  const { cx, draw } = await mount();
+  await draw();
+  state.layout = HIDDEN();
+  timer(cx, 1000).fn(cx);
+  herdrShows(false);
+  await fireEveryTimerOver(cx, FIVE_MINUTES);
+  const before = acct.log.length;
+  herdrShows(true);
+  timer(cx, 1000).fn(cx);
+  await cx.settle();
+  const asked = askedSince(before);
+  assert.deepEqual([asked.filter(a => a === "notification tray").length, asked.filter(a => a === "user list").length], [1, 1]);
+  assert.equal(asked.includes("card list"), false, "the view out of sight waits for its page");
+});
+
+test("a hide that no poll fell in costs nothing on return", async () => {
+  const { cx, draw } = await mount();
+  await draw();
+  herdrShows(false);
+  for (let i = 0; i < 10; i++) timer(cx, 1000).fn(cx);
+  await cx.settle();
+  const before = acct.log.length;
+  herdrShows(true);
+  timer(cx, 1000).fn(cx);
+  await cx.settle();
+  assert.deepEqual(askedSince(before), []);
+});
+
+test("with no window (window() null, as under herdr-app check) the polls go on as when Herdr shows", async () => {
+  const { cx, draw } = await mount();
+  await draw();
+  state.window = null;
+  const before = acct.log.length;
+  inboxTimer(cx).fn(cx);
+  timer(cx, POLL_VIEW).fn(cx);
+  await cx.settle();
+  assert.deepEqual(askedSince(before).filter(a => a === "notification tray" || a === "card list").sort(), ["card list", "notification tray"]);
+});
+
 test("with a card open the 30 s poll reads the card, its comments, a new comment's reactions and the tray, and nothing else: no pin list", async () => {
   const { cx, draw, tree } = await openDetail();
   assert.ok(tree);

@@ -71,20 +71,21 @@ SOFTWARE.
 
 ## Herdr (Apache-2.0)
 
-`tabs/fizzy-button.patch` quotes lines of [Herdr](https://herdr.dev)'s desktop app,
-https://github.com/herdrdev/herdr-app: the patch's lines that start with a space or a single `-` (its context, and the
-lines it replaces) are lines of Herdr's stock tab bar, `defaults/mods/tabs/main.js`, at tag `v0.1.16`. That is all of
-Herdr this repo carries.
+`tabs/fizzy-button.patch` and `tabs/fizzy-sheet-button.patch` quote lines of [Herdr](https://herdr.dev)'s desktop app,
+https://github.com/herdrdev/herdr-app: each patch's lines that start with a space or a single `-` (its context, and the
+lines it replaces) are lines of one of Herdr's stock tab bars: `defaults/mods/tabs/main.js` at tag `v0.1.16` for
+`fizzy-button.patch`, `defaults/mods/sheet-tabs/main.js` at tag `v0.1.20` for `fizzy-sheet-button.patch`. That is all
+of Herdr this repo carries.
 
-The patch's lines that start with a single `+` are this repo's changes, under its MIT license; some of them are Herdr's
-lines with a change made in them. The patch changes a copy of Herdr's tab bar on your machine: `install.sh` makes that
-copy, and this repo does not carry it.
+The patches' lines that start with a single `+` are this repo's changes, under its MIT license; some of them are
+Herdr's lines with a change made in them. A patch changes a copy of Herdr's tab bar on your machine: `install.sh` makes
+that copy, and this repo does not carry it.
 
 Herdr is licensed under the Apache License, Version 2.0. Its license file is the license text with no copyright line
 of its own, and Herdr's repository has no `NOTICE` file. The notice, then Herdr's `LICENSE` from the same tag, verbatim:
 
 ```
-Herdr desktop app (https://herdr.dev, https://github.com/herdrdev/herdr-app), v0.1.16
+Herdr desktop app (https://herdr.dev, https://github.com/herdrdev/herdr-app), v0.1.16 and v0.1.20
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.

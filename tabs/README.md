@@ -1,8 +1,14 @@
 # The Fizzy button for Herdr's tab bar
 
-[`fizzy-button.patch`](fizzy-button.patch) changes a copy of Herdr's own tab bar (the `tabs` mod) so it opens the
-Fizzy panel. It is made against Herdr's stock tab bar, for **Herdr 0.1.16 or newer**; `../install.sh` checks at install
-time that it fits ([When it doesn't fit](#when-it-doesnt-fit)).
+Each patch here changes a copy of one of Herdr's own tab bars so it opens the Fizzy panel:
+
+| Patch | Tab bar | Fits |
+|---|---|---|
+| [`fizzy-sheet-button.patch`](fizzy-sheet-button.patch) | `sheet-tabs`, the one Herdr's `main` shows since 0.1.19 | Made against Herdr 0.1.20's `sheet-tabs` |
+| [`fizzy-button.patch`](fizzy-button.patch) | `tabs`, the one `main` showed before 0.1.19 (Herdr still ships it) | Made against Herdr 0.1.16's `tabs`; still fits 0.1.20's |
+
+`../install.sh` takes the patch for the tab bar Herdr's `main` shows, and checks at install time that it fits
+([When it doesn't fit](#when-it-doesnt-fit)). For a tab bar of your own, take the patch for the bar you cloned it from.
 
 ## What it adds
 
@@ -11,7 +17,9 @@ time that it fits ([When it doesn't fit](#when-it-doesnt-fit)).
   ([`../layout/README.md`](../layout/README.md)), whichever of Files and Changes the welcome chose.
 - A dot on the button while the shared value `fizzy.unread` is above zero. The mod updates that count every 30
   seconds, also while its page is hidden, so the dot shows with the panel closed.
-- A click opens the Fizzy page; with Fizzy already in front it hides the panel. Files and Changes work as before.
+- A click opens the Fizzy page; with Fizzy already in front it hides the panel. Files and Changes work as before. On a
+  narrow `sheet-tabs` row the Fizzy button counts in the room the page buttons take, so their names go first, then the
+  buttons, as Files and Changes do there.
 - A key command: `panel:<page>` (`panel:fizzy`, `panel:files`, `panel:changes`) does what that page's button does,
   for a page the bar offers. Bind it in `keys.json` as `"<key>": "<your tab bar>.panel:fizzy"`.
   [`keys.json`](keys.json) here suggests `cmd-shift-j` on macOS and `ctrl-shift-j` on Linux: take the one for your
@@ -32,23 +40,24 @@ that. The rest of this page is for doing it by hand.
 ## Apply it to your own tab bar
 
 Herdr's own mods can't be edited (it puts them back on every start), so the patch goes onto a clone. Make one if you
-don't have one yet:
+don't have one yet, of the tab bar your layout shows (`sheet-tabs` in a copy of Herdr 0.1.19 or newer's `main`):
 
 ```sh
-herdr-app do mod.clone '{"name":"tabs","as":"desk-tabs"}'
+herdr-app do mod.clone '{"name":"sheet-tabs","as":"desk-tabs"}'
 ```
 
-Then, from the root of this repo, with your clone's name in `BAR`:
+Then, from the root of this repo, with your clone's name in `BAR`, the bar you cloned in `FROM`, and its patch:
 
 ```sh
 APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
-BAR=desk-tabs
-sed "s#mods/tabs/#mods/$BAR/#g" tabs/fizzy-button.patch | patch -N -F 0 -p1 -d "$APP_HOME/mods/$BAR"
+BAR=desk-tabs FROM=sheet-tabs PATCH=tabs/fizzy-sheet-button.patch   # FROM=tabs PATCH=tabs/fizzy-button.patch for tabs
+sed "s#mods/$FROM/#mods/$BAR/#g" "$PATCH" | patch -N -F 0 -p1 -d "$APP_HOME/mods/$BAR"
 ```
 
-A clone rewrites its own asset paths (`mods/tabs/win-min.svg` becomes `mods/desk-tabs/win-min.svg`), and the patch's
-context has those lines, so the `sed` rewrites the patch the same way. Put `--dry-run` after `patch` to see first
-whether it fits; `-N` refuses to apply it twice.
+A clone rewrites its own asset paths (`mods/tabs/win-min.svg` becomes `mods/desk-tabs/win-min.svg` in a clone of
+`tabs`), and `fizzy-button.patch`'s context has those lines, so the `sed` rewrites the patch the same way.
+`fizzy-sheet-button.patch` names none of `sheet-tabs`' own assets, so there the `sed` changes nothing. Put `--dry-run`
+after `patch` to see first whether it fits; `-N` refuses to apply it twice.
 
 Then point your layout's tab-bar block at the clone and add the Fizzy page
 ([`../layout/README.md`](../layout/README.md)), and bind the keys in `keys.json` (on Linux, `ctrl-shift-j` and
@@ -65,16 +74,18 @@ command is not something to count on, so a mod keeps one loop and each feature a
 already gave your clone a loop, apply this one with `-f` in place of `-N`:
 
 ```sh
-sed "s#mods/tabs/#mods/$BAR/#g" tabs/fizzy-button.patch | patch -f -F 0 -p1 -d "$APP_HOME/mods/$BAR"
+sed "s#mods/$FROM/#mods/$BAR/#g" "$PATCH" | patch -f -F 0 -p1 -d "$APP_HOME/mods/$BAR"
 ```
 
 The first two hunks (the import and the loop) are refused into `main.js.rej`, and the rest goes in. Then, by hand:
 
 1. add `nextCommand` to the import from `"herdr"` if it is not there;
-2. add one line inside the loop you have, next to its own dispatch line, using that loop's name for the command:
+2. add one line inside the loop you have, next to its own dispatch line, using that loop's names for the command and
+   its `cx`:
 
    ```js
-   try { this.panelCommand(command); } catch {}
+   try { this.panelCommand(command); } catch {}       // tabs
+   try { this.panelCommand(command, cx); } catch {}   // sheet-tabs
    ```
 
 3. delete `main.js.rej`, and `main.js.orig` if `patch` made one.
@@ -84,7 +95,7 @@ feature's handler.
 
 ## When it doesn't fit
 
-The patch is made against Herdr's stock tab bar. On a Herdr whose tab bar changed, or on a clone you changed, `patch`
+Each patch is made against one of Herdr's stock tab bars. On a Herdr whose tab bar changed, or on a clone you changed, `patch`
 names the hunks it refused and writes them to `main.js.rej`: each shows the lines to add and where, and you add them by
 hand. `../install.sh` builds `fizzy-tabs` only when a dry run of the patch shows that every hunk fits with no fuzz;
 otherwise it shows what `patch` said and builds no `fizzy-tabs`: one from an earlier run stays as it is, and without
@@ -93,7 +104,7 @@ one it makes no `fizzy-core` layout either. Then apply the patch to a clone of y
 ## Undo
 
 ```sh
-sed "s#mods/tabs/#mods/$BAR/#g" tabs/fizzy-button.patch | patch -R -F 0 -p1 -d "$APP_HOME/mods/$BAR"
+sed "s#mods/$FROM/#mods/$BAR/#g" "$PATCH" | patch -R -F 0 -p1 -d "$APP_HOME/mods/$BAR"
 ```
 
 Or delete the clone, once your layout points back at the tab bar it showed before. Take the keys out of `keys.json`

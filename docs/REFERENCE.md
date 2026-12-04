@@ -38,8 +38,8 @@ install it and what to watch for.
 | Path | What it is |
 |---|---|
 | `mods/fizzy/` | The mod: the panel and its popups. Plain JavaScript (`main.js`, `lib.js`), no build step, and its icons. `text.js`'s `TEXT_SCALE` sizes its text, all but the avatar initials (Herdr's settings size only the terminals') |
-| `tabs/` | `fizzy-button.patch`, the Fizzy button for a copy of Herdr's tab bar, and `keys.json`, the key it suggests on macOS and on Linux ([tabs/README.md](../tabs/README.md)) |
-| `layout/` | `add-fizzy.jq`, which adds the Fizzy page to a layout ([layout/README.md](../layout/README.md)) |
+| `tabs/` | The Fizzy button for a copy of Herdr's tab bar: `fizzy-sheet-button.patch` for `sheet-tabs` (Herdr 0.1.19 and newer), `fizzy-button.patch` for `tabs`; and `keys.json`, the key it suggests on macOS and on Linux ([tabs/README.md](../tabs/README.md)) |
+| `layout/` | `add-fizzy.jq`, which adds the Fizzy page to a layout, Herdr's sheet layout or an older one ([layout/README.md](../layout/README.md)) |
 | `install.sh` | Puts it all in place on Herdr's own setup, and takes it out again |
 | `scripts/merge-keys.mjs` | What `install.sh --add-key` adds the keys to your `keys.json` with, and `--uninstall` takes them out with |
 | `test/` | The tests, and what they run on: mocks of Herdr's mod API, a fake `fizzy` CLI and a stand-in `patch` |
@@ -298,7 +298,8 @@ with its boards, then **No group**.
 ### Notifications
 
 Every 30 seconds, also while the panel is hidden, the panel asks Fizzy for your unread
-notifications. Each new one pops up as a Herdr toast: its title, the first line of its text, the card's number and the
+notifications. While Herdr itself is hidden (minimized, fully covered, on another Space) it asks nothing, and the moment
+Herdr shows again it asks at once. Each new one pops up as a Herdr toast: its title, the first line of its text, the card's number and the
 board. A poll shows at most three; with more, the three newest and one "N more in Fizzy". A panel that starts with
 nothing remembered (a new install, cleared storage) only learns what is already there, so it never floods you. Click a
 toast and its card opens in the panel, which brings the Fizzy page up first when it is hidden or another page is in
@@ -405,8 +406,8 @@ command only while the Fizzy page is shown, so with the panel hidden or another 
 
 ## Requirements
 
-- **Herdr 0.1.16 or newer**: the panel uses its file drags into terminals, and the tab-bar patch is made against its
-  tab bar. `install.sh` checks at install time that the patch fits. On a Herdr whose tab bar changed so that it
+- **Herdr 0.1.16 or newer**: the panel uses its file drags into terminals, and the tab-bar patches are made against
+  its tab bars (`sheet-tabs` of 0.1.20, `tabs` of 0.1.16). `install.sh` checks at install time that the patch fits. On a Herdr whose tab bar changed so that it
   doesn't, apply the patch by hand ([tabs/README.md](../tabs/README.md#when-it-doesnt-fit)).
 - **macOS or Linux.** It is built for both; it is tested on macOS, and Linux is untested.
 - **The `fizzy` CLI, version 4 or newer** (https://github.com/basecamp/fizzy-cli), on your PATH and signed in. With
@@ -427,8 +428,9 @@ command only while the Fizzy page is shown, so with the panel hidden or another 
 ## Install
 
 ```text
-./install.sh               install mods/fizzy; build the fizzy-tabs tab bar (Herdr's own, plus the Fizzy button of
-                           tabs/fizzy-button.patch) and the fizzy-core layout (Herdr's main, plus the Fizzy page of
+./install.sh               install mods/fizzy; build the fizzy-tabs tab bar (the one Herdr's main shows, plus the
+                           Fizzy button: tabs/fizzy-sheet-button.patch on sheet-tabs, tabs/fizzy-button.patch on
+                           tabs) and the fizzy-core layout (Herdr's main, plus the Fizzy page of
                            layout/add-fizzy.jq); switch Herdr to fizzy-core if this run made it and Herdr shows
                            main; print the keys.json lines for keys that open Fizzy and its search, without
                            adding them
@@ -449,12 +451,14 @@ On Herdr's own setup it makes these, in Herdr's app folder (`HERDR_APP_HOME`, el
 `HERDR_APP_HOME` that is set but empty is refused):
 
 - `mods/fizzy`, the mod.
-- `mods/fizzy-tabs`: Herdr's tab bar copied the way `mod.clone` copies it, with the Fizzy button of
-  [`tabs/fizzy-button.patch`](../tabs/fizzy-button.patch). The button shows in a layout that has the Fizzy page, after
-  Files and Changes, with a dot while you have unread notifications.
-- `layouts/fizzy-core.json`: Herdr's `main` layout with the Fizzy page last in the right panel's `panel-body` stack, and
-  its tab bar pointed at `fizzy-tabs` ([`layout/add-fizzy.jq`](../layout/add-fizzy.jq)). The panel stays hidden, and
-  Files stays in front until you pick Fizzy.
+- `mods/fizzy-tabs`: the tab bar Herdr's `main` shows, copied the way `mod.clone` copies it, with the Fizzy button:
+  `sheet-tabs` with [`tabs/fizzy-sheet-button.patch`](../tabs/fizzy-sheet-button.patch) on Herdr 0.1.19 and newer,
+  `tabs` with [`tabs/fizzy-button.patch`](../tabs/fizzy-button.patch) before. The button shows in a layout that has the
+  Fizzy page, after Files and Changes, with a dot while you have unread notifications.
+- `layouts/fizzy-core.json`: Herdr's `main` layout with the Fizzy page last in the right panel's `panel-body` stack
+  (bare, like Files and Changes, in the sheet layout), and its tab bar pointed at `fizzy-tabs`
+  ([`layout/add-fizzy.jq`](../layout/add-fizzy.jq)). The panel stays hidden, and Files stays in front until you pick
+  Fizzy.
 
 **The keys** are yours to add. Since Herdr 0.1.13, a `keys.json` nobody has edited gets Herdr's new default shortcuts
 when Herdr updates, and any edit makes the whole file yours, which stops that. So by default the run leaves `keys.json`
@@ -642,10 +646,18 @@ tag a card. After the people are read, while someone can't be tagged and **Find 
 activity is read too, at most once a week. The signed-in user is kept between runs for the account the CLI's config
 names; it is read again on Refresh, and when the config names another account.
 
+**While Herdr is hidden** (`window().visible` is false: minimized, fully covered, on another Space or a sleeping
+display) none of these timers asks or runs anything: no CLI, no photo, no file. A poll that fell meanwhile is made the
+moment Herdr shows again, by the first second's check or the first draw, whichever comes first: the unread
+notifications (so the tab bar's dot is right at once), the people when their daily read fell, and the view when the
+Fizzy page is in sight. A hide that no poll fell in costs nothing. Without a window (`herdr-app check`) it counts as
+shown.
+
 ## For other mods: `fizzy.unread`
 
 `shared("fizzy.unread")` is the number of your unread Fizzy notifications. The panel counts them every 30 seconds, also
-while it is hidden, and at once when you read notifications in the panel, and writes the key only when the number
+while it is hidden (not while Herdr is: then at once when Herdr shows again), and at once when you read notifications
+in the panel, and writes the key only when the number
 changes; while the CLI fails, the key keeps its last value. It is kept up to date while a layout with the Fizzy page is
 shown. The tab bar's dot reads it.
 
@@ -667,9 +679,11 @@ newer, `bash`, `sh`, `jq`, `diff`, `cmp` and `patch` on PATH, besides the usual 
   script with `sh` and a stub `curl` first on PATH; the `.fizzy.yaml` lookup runs under each of `sh`, `dash`,
   `bash --posix`, `ksh` and `zsh --emulate sh` that the machine has.
 - The install tests run `install.sh` under `/bin/bash` where there is one (macOS's 3.2), on a scratch Herdr app folder
-  that holds an invented tab bar and `main` layout, with stubs of `herdr-app` and `uname` and a stand-in `patch`
-  (`test/mocks/patch.mjs`) first on PATH. `jq`, `diff`, `cmp` and the usual tools are the real ones.
-- The patch tests run the real `patch` on a tab bar assembled from the patch's own lines, then load the patched bar.
+  that holds an invented tab bar and `main` layout (an older one with `tabs`, and Herdr 0.1.20's sheet layout with
+  `sheet-tabs`), with stubs of `herdr-app` and `uname` and a stand-in `patch` (`test/mocks/patch.mjs`) first on PATH.
+  `jq`, `diff`, `cmp` and the usual tools are the real ones.
+- The patch tests run the real `patch` on a tab bar assembled from the patch's own lines (`test/patch-hunks.mjs`),
+  then load the patched bar.
 
 Without `jq`, `diff`, `cmp` or `patch`, the tests that run them fail; they are not skipped. Two tests are skipped when
 what they need is missing: the `shellcheck` one without `shellcheck`, and the one with a `keys.json` that cannot be
@@ -684,7 +698,8 @@ suite runs fails it.
 | `test/fizzy-panel.test.mjs` | The panel and its popups: what they ask the CLI, what they draw, what each click and key does |
 | `test/fizzy-avatars.test.mjs` | The photo script, run for real against a stub `curl`, and the photo file names |
 | `test/install.test.mjs` | `install.sh`, `layout/add-fizzy.jq` and `scripts/merge-keys.mjs` |
-| `test/tabs-patch.test.mjs` | The patch: its form, `patch` applying and reversing it, and the patched tab bar's button, dot and key command |
+| `test/tabs-patch.test.mjs` | The patch for `tabs`: its form, `patch` applying and reversing it, and the patched tab bar's button, dot and key command |
+| `test/sheet-tabs-patch.test.mjs` | The same for the patch for `sheet-tabs`, and the room its button takes on a narrow tab row |
 | `test/assets.test.mjs` | The icons: every one the panel draws is there, and in Lucide's style |
 | `test/syntax.test.mjs` | Syntax, `bash -n` and `shellcheck`, and the mod rules a test can see in the source |
 | `test/mocks.test.mjs` | The mocks themselves |

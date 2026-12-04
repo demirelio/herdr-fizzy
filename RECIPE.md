@@ -392,7 +392,7 @@ dot after the label while `fizzy.unread` is above zero.
   `<appHome>/data/fizzy/files/cards/#<N> <title>.md` (the title on one line, no slashes, at most 60 characters), and a
   drop on a terminal types the quoted paths there. The tile's press also picks the card up for a lane move. A picked
   card's tile drags every picked card; the bar drags what it acts on, never a board.
-- **Notifications.** Every 30 s, shown or hidden, the unread notifications are read: the count goes to `fizzy.unread`
+- **Notifications.** Every 30 s, shown or hidden (but not while Herdr is hidden), the unread notifications are read: the count goes to `fizzy.unread`
   and the Inbox badge, and each one not seen before becomes an `info` toast for 8 s (title up to 80 characters; body:
   the first line up to 140, `#N`, the board), at most three per poll plus `N more in Fizzy`. A panel with nothing
   remembered learns what is there without toasts. A toast's click opens its card and marks it read, bringing the
@@ -438,10 +438,12 @@ dot after the label while `fizzy.unread` is above zero.
 
 ## Built from
 
-- **Herdr** 0.1.16 or newer (`drag_paths`, `checking()`); `install.sh` checks at install time that the tab-bar patch
-  fits. On a Herdr whose tab bar changed so that it doesn't, the patch is applied by hand (`tabs/README.md`).
+- **Herdr** 0.1.16 or newer (`drag_paths`, `checking()`); `install.sh` patches the tab bar `main` shows (`sheet-tabs`
+  since 0.1.19, `tabs` before, each with its own patch) and checks at install time that the patch fits. On a Herdr
+  whose tab bar changed so that it doesn't, the patch is applied by hand (`tabs/README.md`).
 - **Layout.** Herdr's `main`, with one block added last to the `panel-body` stack (inside the `panel` column, which
-  starts hidden): `{ "id": "fizzy", "type": "block", "content": { "mod": "fizzy" } }`, and the tab-bar block's
+  starts hidden; since 0.1.19 inside the `sheet` row): `{ "id": "fizzy", "type": "block", "content": { "mod": "fizzy" } }`,
+  with `"props": { "bare": true }` when the stack's other pages have it (the sheet layout), and the tab-bar block's
   `content.mod` pointed at the patched tab bar (`fizzy-tabs`). `layout/add-fizzy.jq` makes both changes.
 - **Mods.** `fizzy` (`mod.json`: `{ "place": "none", "title": "Fizzy" }`): one class that is the panel, and also every
   popup, opened as `openOverlay({ mod: "fizzy", kind: "popup", props: { menu } })` with `menu.kind` one of `boards`,
@@ -543,6 +545,11 @@ dot after the label while `fizzy.unread` is above zero.
 - **A hidden copy is never drawn.** What the panel must notice while hidden (a popup's request, a toast's click, a
   starting session, photos to fetch) is looked for on a 300 ms timer, and a 1 s timer notes that the panel is hidden
   so the next draw reads again.
+- **Timers keep running while Herdr is hidden.** Every timer (the view, the unread notifications, the 300 ms requests,
+  the daily people) does nothing while `window()?.visible === false` (a null window, under `herdr-app check`, counts
+  as shown) and notes the poll it skipped. The first look back, the 1 s timer or a draw, makes the skipped polls at
+  once: the unread count first, so `fizzy.unread` is right within a second. `window` is imported under another name:
+  the global `window` is the one `window.paint_path` needs.
 - **A draw may not act**: `cx.notify()` throws during a draw. A draw that finds work schedules it with
   `cx.timer.after(1, …)`.
 - **`<mod>.<command>` reaches shown copies only**, so `fizzy.*` keys do nothing while the page is hidden, and a toast

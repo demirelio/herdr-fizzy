@@ -10,7 +10,8 @@ The Fizzy panel is a page of the side panel on the right, next to Files and Chan
 ```
 
 It goes last in the `children` of the stack whose `id` is `panel-body` (`"type": "stack"`), after `files` and
-`changes`. In Herdr's own `main` layout that stack sits in the column `panel`, which starts hidden. The ids matter:
+`changes`. In Herdr's own `main` layout that stack sits in the column `panel`, which starts hidden; since Herdr 0.1.19
+that column sits inside the row `sheet`, the rounded sheet that also holds the terminals. The ids matter:
 the mod and the tab bar's Fizzy button look for `panel`, `panel-body` and the page id `fizzy`. Nothing else changes:
 the panel stays hidden, and Files stays the page in front until you pick Fizzy.
 
@@ -20,11 +21,14 @@ background, so the layout's surface shows through, and makes its header 32 px wi
 keep the same gap above them as in the framed panel. Herdr 0.1.19's `main` gives its panels a shared rounded sheet and
 sets `bare` on each.
 
-[`add-fizzy.jq`](add-fizzy.jq) makes that change:
+[`add-fizzy.jq`](add-fizzy.jq) makes that change, on Herdr 0.1.19 and newer's sheet `main` (checked on 0.1.20's) and
+on the older `main` of Herdr 0.1.16 to 0.1.18:
 
-- it adds the block once (a second run changes nothing);
-- it points every block that shows Herdr's own tab bar (`"content": { "mod": "tabs" }`) at the tab bar named with
-  `--arg tabs`; `--arg tabs tabs` leaves it alone, and a block that shows a clone already keeps it;
+- it adds the block once (a second run changes nothing), with `"props": { "bare": true }` when the stack's other pages
+  have it, as they do in the sheet layout;
+- it points every block that shows Herdr's own tab bar (`"content": { "mod": "sheet-tabs" }` since Herdr 0.1.19,
+  `"content": { "mod": "tabs" }` before) at the tab bar named with `--arg tabs`; `--arg tabs sheet-tabs` or
+  `--arg tabs tabs` leaves it alone, and a block that shows a clone already keeps it;
 - it stops, writing nothing, when the layout has no single `panel-body` stack or another node already has the id
   `fizzy` (ids are unique in a layout).
 
@@ -57,15 +61,16 @@ f="$APP_HOME/layouts/$LAYOUT.json"; t="$(mktemp "$f.XXXXXX")" && jq --arg tabs "
 The result is written next to the layout under a name that doesn't end in `.json`, which Herdr ignores, and replaces
 the layout in one rename once `jq` has succeeded.
 
-By hand instead: add the block above to the `children` of `panel-body`, and set the `"content": { "mod": … }` of the
-tab-bar block (id `tabs` in a copy of `main`) to your patched tab bar. A layout without a side panel needs a `panel`
+By hand instead: add the block above to the `children` of `panel-body` (with `"props": { "bare": true }` in the sheet
+layout), and set the `"content": { "mod": … }` of the tab-bar block (id `tabs` in a copy of `main`) to your patched
+tab bar. A layout without a side panel needs a `panel`
 column holding a `panel-body` stack first: Herdr's `layouts/main.json` has the shape.
 
 ## Undo
 
 - `fizzy-core`: `../install.sh --uninstall` removes it, with `fizzy-tabs` and `mods/fizzy` (it switches Herdr to
   `main` first when `fizzy-core` is shown). It keeps `fizzy-tabs` while a layout of yours shows it, and prints the
-  line that points that layout back at Herdr's own tab bar. Herdr's escape hatch `ctrl-alt-shift-escape` also sets the
+  line that points that layout back at Herdr's own tab bar (the one `fizzy-tabs` was cloned from). Herdr's escape hatch `ctrl-alt-shift-escape` also sets the
   shown layout aside (`*.reset-<time>`), with your `keys.json`, and goes back to `main`; running `../install.sh` again
   makes `fizzy-core` anew.
 - Your own layout: take the page out, then point the tab-bar block back at the tab bar it showed before.

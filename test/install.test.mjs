@@ -18,6 +18,7 @@ const FILTER = join(ROOT, "layout/add-fizzy.jq");
 const MERGE = join(ROOT, "scripts/merge-keys.mjs");
 const OUR_KEYS = join(ROOT, "tabs/keys.json");
 const PATCH_TEXT = readFileSync(join(ROOT, "tabs/fizzy-button.patch"), "utf8");
+const SHEET_PATCH_TEXT = readFileSync(join(ROOT, "tabs/fizzy-sheet-button.patch"), "utf8");
 const BASH = existsSync("/bin/bash") ? "/bin/bash" : "bash";
 const ACTION = "fizzy-tabs.panel:fizzy", SEARCH_ACTION = "fizzy-tabs.search:fizzy";
 const MADE = ["mods/fizzy", "mods/fizzy-tabs", "layouts/fizzy-core.json"];
@@ -79,6 +80,52 @@ const MAIN_LAYOUT = `${JSON.stringify({
           ] },
         ] },
       ] },
+    ] },
+  ],
+}, null, 2)}\n`;
+
+const SHEET_BAR = {
+  "main.js": `import { View, div, svg } from "gpui-kit";
+import { findNode } from "./sidebar.js";
+
+export default class Tabs extends View {
+${FITS_AT}
+    return div().id("sheet-tab-row").child(svg("mods/sheet-tabs/foot-left.svg").size(9)).child(svg("mods/tabs/win-min.svg").size(14));
+  }
+}
+`,
+  "sidebar.js": `export const findNode = (node, id) => (node?.id === id ? node : null);\n`,
+  "mod.json": `{ "place": "none", "title": "Sheet tabs" }\n`,
+  "foot-left.svg": `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 9h9V0"/></svg>\n`,
+  "jsconfig.json": "{}\n",
+};
+
+const MAIN_LAYOUT_0_1_20 = `${JSON.stringify({
+  id: "root", type: "row", titlebar: "none", background: "chrome", children: [
+    { id: "sidebar", type: "column", size: { px: 268 }, children: [
+      { id: "sidebar-top", type: "block", size: { px: 46 }, content: { mod: "sheet-side", props: { part: "top" } } },
+      { id: "sidebar-lists", type: "column", children: [
+        { id: "spaces", type: "block", content: { mod: "sheet-side", props: { part: "spaces" } } },
+        { id: "agents", type: "block", content: { mod: "sheet-side", props: { part: "agents" } } },
+      ] },
+      { id: "sidebar-footer", type: "block", size: { px: 32 }, content: { mod: "sheet-side", props: { part: "foot" } } },
+    ] },
+    { id: "work", type: "column", resizable: false, children: [
+      { id: "tabs", type: "block", size: { px: 46 }, window_drag: true, content: { mod: "sheet-tabs" } },
+      { id: "work-body", type: "row", resizable: false, children: [
+        { id: "sheet-left-margin", type: "row", size: { px: 8 }, hidden: true, children: [] },
+        { id: "sheet", type: "row", background: "background", children: [
+          { id: "main", type: "block", background: "border", content: { tab: "active", pane: { gap: 1, header: { content: { mod: "sheet-pane" }, height: 32 } } } },
+          { id: "panel", type: "column", hidden: true, size: { px: 368 }, children: [
+            { id: "panel-body", type: "stack", active: "files", children: [
+              { id: "files", type: "block", content: { mod: "files", props: { bare: true } } },
+              { id: "changes", type: "block", content: { mod: "changes", props: { bare: true } } },
+            ] },
+          ], padding: [1, 0] },
+        ] },
+        { id: "sheet-right-margin", type: "row", size: { px: 8 }, children: [] },
+      ] },
+      { id: "work-bottom", type: "row", size: { px: 8 }, children: [] },
     ] },
   ],
 }, null, 2)}\n`;
@@ -162,6 +209,15 @@ function home(name, { running = false, shown = "main", keys = KEYS } = {}) {
 }
 const withoutPatch = w => rmSync(join(w.bin, "patch"));
 
+function sheetHome(name, { running = false, bar = true } = {}) {
+  const w = home(name, { running });
+  if (bar) writeTree(join(w.app, "mods/sheet-tabs"), SHEET_BAR);
+  writeFileSync(join(w.app, "layouts/main.json"), MAIN_LAYOUT_0_1_20);
+  writeFileSync(join(w.app, "installed.json"), JSON.stringify({ ...JSON.parse(INSTALLED), "sheet-tabs": REPORTED }, null, 2));
+  return w;
+}
+const sheetClonePaths = (text, name = "fizzy-tabs") => text.replaceAll("mods/sheet-tabs/", `mods/${name}/`);
+
 function install(w, args = [], env = {}) {
   const r = spawnSync(BASH, [SCRIPT, ...args], {
     cwd: w.cwd, encoding: "utf8",
@@ -215,9 +271,11 @@ function assertLayout(w, version = REPORTED) {
   const page = JSON.parse(jq(["--arg", "tabs", "fizzy-tabs", "-f", FILTER], MAIN_LAYOUT).stdout);
   assert.deepEqual(json(w, "layouts/fizzy-core.json"), { ...page, cloned_from: { name: "main", version } });
 }
+const herdrWritten = name => /\.d\.ts$|^jsconfig\.json$|\.error$|^\.DS_Store$/.test(name);
+const repoMod = () => list(join(ROOT, "mods/fizzy")).filter(name => !herdrWritten(name));
 function assertMod(w) {
-  assert.deepEqual(list(join(w.app, "mods/fizzy")), list(join(ROOT, "mods/fizzy")));
-  for (const f of list(join(ROOT, "mods/fizzy"))) assert.equal(read(w, `mods/fizzy/${f}`), readFileSync(join(ROOT, "mods/fizzy", f), "utf8"), f);
+  assert.deepEqual(list(join(w.app, "mods/fizzy")), repoMod());
+  for (const f of repoMod()) assert.equal(read(w, `mods/fizzy/${f}`), readFileSync(join(ROOT, "mods/fizzy", f), "utf8"), f);
 }
 const STOCK_TABS = join(tmp, "stock-tabs");
 writeTree(STOCK_TABS, TAB_BAR);
@@ -276,6 +334,69 @@ test("the tab bar is built by a dry run of the patch, then the patch, both at fu
   assert.match(calls[0].args.join(" "), new RegExp(`^--dry-run -N -F 0 -p1 -d ${staged}$`));
   assert.match(calls[1].args.join(" "), new RegExp(`^-N -F 0 -p1 -d ${staged}$`));
   for (const call of calls) assert.equal(call.diff, clonePaths(PATCH_TEXT));
+});
+
+test("on Herdr 0.1.19 and newer, whose main shows sheet-tabs, install.sh clones sheet-tabs into fizzy-tabs with the sheet patch, and fizzy-core is that main with the page bare in the sheet", () => {
+  const w = sheetHome("sheet", { running: true }), r = install(w);
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.deepEqual(list(join(w.app, "mods")), ["fizzy", "fizzy-tabs", "sheet-tabs", "tabs"]);
+  assert.deepEqual(list(join(w.app, "mods/fizzy-tabs")), ["foot-left.svg", "main.js", "mod.json", "sidebar.js"]);
+  assert.equal(read(w, "mods/fizzy-tabs/main.js"), apply(sheetClonePaths(SHEET_BAR["main.js"]), SHEET_PATCH_TEXT));
+  assert.match(read(w, "mods/fizzy-tabs/main.js"), /mods\/fizzy-tabs\/foot-left\.svg.*mods\/tabs\/win-min\.svg/, "its own assets renamed, the stock bar's left as mod.clone leaves them");
+  assert.equal(read(w, "mods/fizzy-tabs/sidebar.js"), SHEET_BAR["sidebar.js"]);
+  assert.deepEqual(json(w, "mods/fizzy-tabs/mod.json"), { ...JSON.parse(SHEET_BAR["mod.json"]), cloned_from: { name: "sheet-tabs", version: REPORTED } });
+  const calls = patchCalls(w);
+  assert.equal(calls.length, 2);
+  for (const call of calls) assert.equal(call.diff, SHEET_PATCH_TEXT);
+  const page = JSON.parse(jq(["--arg", "tabs", "fizzy-tabs", "-f", FILTER], MAIN_LAYOUT_0_1_20).stdout);
+  assert.deepEqual(json(w, "layouts/fizzy-core.json"), { ...page, cloned_from: { name: "main", version: REPORTED } });
+  assert.equal(read(w, "layouts/main.json"), MAIN_LAYOUT_0_1_20);
+  assert.equal(treeHash(join(w.app, "mods/tabs")), treeHash(STOCK_TABS), "the old tab bar Herdr still ships is left alone");
+  assert.deepEqual(switches(w), ["do layout.switch --name fizzy-core"]);
+});
+
+test("a sheet main without the sheet-tabs folder is refused before anything is written", () => {
+  const w = sheetHome("sheet-no-bar", { bar: false }), before = treeHash(w.app), r = install(w);
+  assert.equal(r.status, 1, r.out + r.err);
+  assert.match(r.err, /has no mods\/sheet-tabs\/main\.js or layouts\/main\.json/);
+  assert.equal(treeHash(w.app), before);
+});
+
+test("--mod-only on a sheet Herdr prints the lines for a clone of sheet-tabs with the sheet patch, without jq", () => {
+  const w = sheetHome("sheet-mod-only");
+  withoutPatch(w);
+  const r = install(w, ["--mod-only"], { PATH: `${w.bin}:${toolbox(w, ["jq"])}` });
+  assert.equal(r.status, 0, r.out + r.err);
+  assert.ok(r.lines.includes(`  herdr-app do mod.clone '{"name":"sheet-tabs","as":"<your tab bar>"}'`), r.out);
+  assert.ok(r.lines.includes(`  sed "s#mods/sheet-tabs/#mods/<your tab bar>/#g" "${ROOT.replace(/\/$/, "")}/tabs/fizzy-sheet-button.patch" | patch -N -F 0 -p1 -d "${w.app}/mods/<your tab bar>"`), r.out);
+});
+
+test("your own clone of sheet-tabs is found and gets the sheet patch's line; your own clone of tabs keeps the stock patch's", () => {
+  for (const [base, patchFile] of [["sheet-tabs", "fizzy-sheet-button.patch"], ["tabs", "fizzy-button.patch"]]) {
+    const w = sheetHome(`own-${base}`), from = base === "tabs" ? TAB_BAR : SHEET_BAR;
+    writeTree(join(w.app, "mods/desk-bar"), { ...from, "mod.json": JSON.stringify({ ...JSON.parse(from["mod.json"]), cloned_from: { name: base, version: REPORTED } }) });
+    const r = install(w);
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.lines.includes("Your own tab bars (desk-bar) are as they were. To add Fizzy to them:"), r.out);
+    assert.ok(r.lines.includes(`  sed "s#mods/${base}/#mods/desk-bar/#g" "${ROOT.replace(/\/$/, "")}/tabs/${patchFile}" | patch -N -F 0 -p1 -d "${w.app}/mods/desk-bar"`), r.out);
+  }
+});
+
+test("--uninstall on a sheet Herdr points a layout that shows fizzy-tabs back at sheet-tabs, the bar fizzy-tabs was cloned from, then removes the clone", () => {
+  const w = sheetHome("sheet-uninstall-in-use", { running: true });
+  install(w);
+  writeFileSync(join(w.app, "layouts/desk.json"), jq(["--arg", "tabs", "fizzy-tabs", "-f", FILTER], MAIN_LAYOUT_0_1_20).stdout);
+  writeFileSync(w.shown, "desk\n");
+  const r = install(w, ["--uninstall"]);
+  assert.equal(r.status, 2, r.out + r.err);
+  const fixes = r.lines.filter(l => l.startsWith("  f="));
+  assert.equal(fixes.length, 1, r.out);
+  const ran = spawnSync("/bin/sh", ["-c", fixes[0]], { cwd: w.cwd, encoding: "utf8", env: { PATH: process.env.PATH, TMPDIR: w.tmpdir } });
+  assert.equal(ran.status, 0, `${fixes[0]}\n${ran.stderr}`);
+  assert.deepEqual(json(w, "layouts/desk.json"), JSON.parse(jq(["--arg", "tabs", "sheet-tabs", "-f", FILTER], MAIN_LAYOUT_0_1_20).stdout));
+  const again = install(w, ["--uninstall"]);
+  assert.equal(again.status, 0, again.out);
+  assert.equal(existsSync(join(w.app, "mods/fizzy-tabs")), false);
 });
 
 test("install.sh runs the same whatever version herdr-app reports: it says nothing of it, and the clones record it", () => {
@@ -490,7 +611,7 @@ test("an installed mods/fizzy that differs is saved, then updated file by file: 
   for (const name of ["jsconfig.json", "herdr.d.ts", "main.js.error"]) writeFileSync(join(mod, name), "by Herdr");
   const r = install(w);
   assert.equal(r.status, 0, r.out);
-  assert.deepEqual(list(mod), [...list(join(ROOT, "mods/fizzy")), "herdr.d.ts", "jsconfig.json", "main.js.error"].sort());
+  assert.deepEqual(list(mod), [...repoMod(), "herdr.d.ts", "jsconfig.json", "main.js.error"].sort());
   assert.equal(read(w, "mods/fizzy/main.js"), readFileSync(join(ROOT, "mods/fizzy/main.js"), "utf8"));
   const saved = join(backupsOf(w), stamps(w).at(-1), "mods/fizzy");
   assert.equal(readFileSync(join(saved, "main.js"), "utf8"), "// an older build\n");
@@ -1058,6 +1179,27 @@ test("add-fizzy.jq puts the Fizzy page last in the panel-body stack and the tab 
   assert.deepEqual(out, stock);
   assert.equal(filter(r.stdout).stdout, r.stdout, "a second run changes nothing");
   assert.deepEqual(byId(JSON.parse(filter(MAIN_LAYOUT, "tabs").stdout), "tabs").content, { mod: "tabs" }, `--arg tabs tabs leaves the tab bar`);
+});
+
+test("add-fizzy.jq on Herdr 0.1.20's sheet main puts the page last in the sheet's panel-body, bare like its pages, and the sheet-tabs block on fizzy-tabs; nothing else changes", () => {
+  const r = filter(MAIN_LAYOUT_0_1_20);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout), stock = JSON.parse(MAIN_LAYOUT_0_1_20);
+  const body = byId(byId(out, "sheet"), "panel-body");
+  assert.deepEqual(body.children.map(c => c.id), ["files", "changes", "fizzy"]);
+  assert.deepEqual(body.children[2], { id: "fizzy", type: "block", content: { mod: "fizzy", props: { bare: true } } });
+  assert.deepEqual(byId(out, "tabs").content, { mod: "fizzy-tabs" });
+  body.children.pop();
+  byId(out, "tabs").content.mod = "sheet-tabs";
+  assert.deepEqual(out, stock);
+  assert.equal(filter(r.stdout).stdout, r.stdout, "a second run changes nothing");
+});
+
+test("add-fizzy.jq given Herdr's own tab bar, tabs or sheet-tabs, leaves the tab bar of either layout alone", () => {
+  for (const layout of [MAIN_LAYOUT, MAIN_LAYOUT_0_1_20]) {
+    const shown = byId(JSON.parse(layout), "tabs").content;
+    for (const own of ["tabs", "sheet-tabs"]) assert.deepEqual(byId(JSON.parse(filter(layout, own).stdout), "tabs").content, shown, `${shown.mod} with --arg tabs ${own}`);
+  }
 });
 
 test("add-fizzy.jq on a layout of your own: the page goes after your pages, your own tab bar stays", () => {

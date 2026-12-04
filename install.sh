@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # install.sh: add the Fizzy panel to Herdr: the fizzy mod, a tab bar with a Fizzy button, a layout with a Fizzy page.
 #
-#   ./install.sh               install mods/fizzy; build the fizzy-tabs tab bar (Herdr's own, plus the Fizzy button of
-#                              tabs/fizzy-button.patch) and the fizzy-core layout (Herdr's main, plus the Fizzy page of
+#   ./install.sh               install mods/fizzy; build the fizzy-tabs tab bar (the one Herdr's main shows, plus the
+#                              Fizzy button: tabs/fizzy-sheet-button.patch on sheet-tabs, tabs/fizzy-button.patch on
+#                              tabs) and the fizzy-core layout (Herdr's main, plus the Fizzy page of
 #                              layout/add-fizzy.jq); switch Herdr to fizzy-core if this run made it and Herdr shows
 #                              main; print the keys.json lines for keys that open Fizzy and its search, without
 #                              adding them
@@ -15,8 +16,8 @@
 #                              keys from the "global" section of keys.json while they are still Fizzy's
 #   ./install.sh --help
 #
-# For Herdr 0.1.16 or newer: fizzy-tabs is built only when a dry run of the patch shows that all of it fits this
-# Herdr's tab bar with no fuzz.
+# For Herdr 0.1.16 or newer: Herdr 0.1.19's main shows sheet-tabs, earlier ones tabs. fizzy-tabs is built only when a
+# dry run of the patch shows that all of it fits this Herdr's tab bar with no fuzz.
 #
 # The keys go into keys.json only with --add-key: while nobody has edited keys.json, Herdr adds its new default
 # shortcuts to it when it updates, and any edit makes the whole file yours, which stops that.
@@ -57,7 +58,10 @@ TABS=fizzy-tabs
 LAYOUT=fizzy-core
 ACTION="$TABS.panel:fizzy"
 SEARCH_ACTION="$TABS.search:fizzy"
-PATCH="$REPO/tabs/fizzy-button.patch"
+STOCK_PATCH="$REPO/tabs/fizzy-button.patch"
+SHEET_PATCH="$REPO/tabs/fizzy-sheet-button.patch"
+BAR=tabs
+PATCH="$STOCK_PATCH"
 FILTER="$REPO/layout/add-fizzy.jq"
 KEYS="$REPO/tabs/keys.json"
 MERGE="$REPO/scripts/merge-keys.mjs"
@@ -173,11 +177,17 @@ ours_layout() {
     and any(.. | objects; .content.mod? == $tabs)' "$1" >/dev/null 2>&1
 }
 has_fizzy_page() { jq -e 'any(.. | objects; .content.mod? == "fizzy")' "$1" >/dev/null 2>&1; }
-tabs_clone() { [ "$(jq -r '.cloned_from.name? // empty' "$1/mod.json" 2>/dev/null)" = tabs ]; }
+cloned_name() { jq -r '.cloned_from.name? // empty' "$1/mod.json" 2>/dev/null || true; }
+herdr_bar() { case "$1" in tabs|sheet-tabs) return 0 ;; esac; return 1; }
+tabs_clone() { herdr_bar "$(cloned_name "$1")"; }
+main_bar() {
+  if grep -Eq '"mod"[[:space:]]*:[[:space:]]*"sheet-tabs"' "$APP_HOME/layouts/main.json" 2>/dev/null; then say sheet-tabs; else say tabs; fi
+}
+patch_for() { if [ "$1" = sheet-tabs ]; then say "$SHEET_PATCH"; else say "$STOCK_PATCH"; fi; }
 
 # Layouts Herdr doesn't ship (installed.json is Herdr's list of what it ships) and clones of its tab bar, other than
 # ours. OWN_* are those without Fizzy yet; WIRED_LAYOUTS already have the Fizzy page.
-OWN_LAYOUTS="" OWN_LAYOUT="" OWN_LAYOUTS_N=0 OWN_BARS="" OWN_BAR="" OWN_BARS_N=0 WIRED_LAYOUTS=""
+OWN_LAYOUTS="" OWN_LAYOUT="" OWN_LAYOUTS_N=0 OWN_BARS="" OWN_BAR="" OWN_BAR_BASE="" OWN_BARS_N=0 WIRED_LAYOUTS=""
 find_own() {
   local f d name shipped=""
   if [ -f "$APP_HOME/installed.json" ]; then shipped="$(jq -r 'keys[]' "$APP_HOME/installed.json" 2>/dev/null)" || shipped=""; fi
@@ -193,15 +203,15 @@ find_own() {
     [ -d "$d" ] || continue
     name="${d##*/}"
     if [ "$name" = "$TABS" ] || ! tabs_clone "$d" || grep -q 'fizzy\.unread' "$d/main.js" 2>/dev/null; then continue; fi
-    OWN_BARS="${OWN_BARS:+$OWN_BARS, }$name"; OWN_BAR="$name"; OWN_BARS_N=$((OWN_BARS_N + 1))
+    OWN_BARS="${OWN_BARS:+$OWN_BARS, }$name"; OWN_BAR="$name"; OWN_BAR_BASE="$(cloned_name "$d")"; OWN_BARS_N=$((OWN_BARS_N + 1))
   done
   return 0
 }
 
 # The lines that add Fizzy to a tab bar and a layout of the person's own, with their names where they are known.
 porting_lines() {
-  local bar="<your tab bar>" layout="<your layout>" key
-  if [ "$OWN_BARS_N" = 1 ]; then bar="$OWN_BAR"; fi
+  local bar="<your tab bar>" base="$BAR" layout="<your layout>" key
+  if [ "$OWN_BARS_N" = 1 ]; then bar="$OWN_BAR" base="$OWN_BAR_BASE"; fi
   if [ "$OWN_LAYOUTS_N" = 1 ]; then layout="$OWN_LAYOUT"; fi
   case ", $OWN_LAYOUTS, " in *", $SHOWN, "*) if [ -n "$SHOWN" ]; then layout="$SHOWN"; fi ;; esac
   key="$(platform_key)"
@@ -214,8 +224,8 @@ porting_lines() {
   if [ "$OWN_BARS_N" = 0 ] && [ -d "$APP_HOME/mods/$TABS" ]; then
     bar="$TABS"
   else
-    if [ "$OWN_BARS_N" = 0 ]; then say "  herdr-app do mod.clone '{\"name\":\"tabs\",\"as\":\"<your tab bar>\"}'"; fi
-    say "  sed \"s#mods/tabs/#mods/$bar/#g\" \"$PATCH\" | patch -N -F 0 -p1 -d \"$APP_HOME/mods/$bar\""
+    if [ "$OWN_BARS_N" = 0 ]; then say "  herdr-app do mod.clone '{\"name\":\"$base\",\"as\":\"<your tab bar>\"}'"; fi
+    say "  sed \"s#mods/$base/#mods/$bar/#g\" \"$(patch_for "$base")\" | patch -N -F 0 -p1 -d \"$APP_HOME/mods/$bar\""
   fi
   say "  f=\"$APP_HOME/layouts/$layout.json\"; t=\"\$(mktemp \"\$f.XXXXXX\")\" && jq --arg tabs \"$bar\" -f \"$FILTER\" \"\$f\" > \"\$t\" && mv \"\$t\" \"\$f\" || rm -f \"\$t\""
   if [ -n "$key" ]; then say "  and in keys.json, \"global\": \"$key\": \"$bar.panel:fizzy\", \"$(search_key)\": \"$bar.search:fizzy\""; fi
@@ -309,16 +319,16 @@ copy_mod() {
   done
 }
 
-with_clone_paths() { sed "s#mods/tabs/#mods/$1/#g" "$PATCH"; }
+with_clone_paths() { sed "s#mods/$BAR/#mods/$1/#g" "$PATCH"; }
 cloned_from() { printf '. + {cloned_from: ({name: "%s"} + (if $v == "" then {} else {version: $v} end))}' "$1"; }
 
 # Herdr's tab bar as mod.clone would copy it (asset paths and cloned_from), with the Fizzy button patch on top.
 TABS_ERROR=""
 build_tabs() {
   local dir="$STAGE/mods/$TABS" out
-  copy_mod "$APP_HOME/mods/tabs" "$dir" "s#mods/tabs/#mods/$TABS/#g" || { TABS_ERROR="could not copy $APP_HOME/mods/tabs"; return 1; }
-  if ! jq --arg v "$VERSION" "$(cloned_from tabs)" "$APP_HOME/mods/tabs/mod.json" > "$dir/mod.json" 2>/dev/null; then
-    TABS_ERROR="$APP_HOME/mods/tabs/mod.json is not valid JSON"; return 1
+  copy_mod "$APP_HOME/mods/$BAR" "$dir" "s#mods/$BAR/#mods/$TABS/#g" || { TABS_ERROR="could not copy $APP_HOME/mods/$BAR"; return 1; }
+  if ! jq --arg v "$VERSION" "$(cloned_from "$BAR")" "$APP_HOME/mods/$BAR/mod.json" > "$dir/mod.json" 2>/dev/null; then
+    TABS_ERROR="$APP_HOME/mods/$BAR/mod.json is not valid JSON"; return 1
   fi
   if ! out="$(with_clone_paths "$TABS" | patch --dry-run -N -F 0 -p1 -d "$dir" 2>&1)" ||
      ! out="$(with_clone_paths "$TABS" | patch -N -F 0 -p1 -d "$dir" 2>&1)"; then
@@ -398,8 +408,8 @@ check_staged() {
 staging_loads() {
   if [ -z "$STAGING_LOADS" ]; then
     STAGING_LOADS=no
-    if [ -d "$APP_HOME/mods/tabs" ] && copy_mod "$APP_HOME/mods/tabs" "$STAGE/mods/tabs" &&
-       "$HERDR" check "$STAGE/mods/tabs" >/dev/null 2>&1; then STAGING_LOADS=yes; fi
+    if [ -d "$APP_HOME/mods/$BAR" ] && copy_mod "$APP_HOME/mods/$BAR" "$STAGE/mods/$BAR" &&
+       "$HERDR" check "$STAGE/mods/$BAR" >/dev/null 2>&1; then STAGING_LOADS=yes; fi
   fi
   [ "$STAGING_LOADS" = yes ]
 }
@@ -440,6 +450,8 @@ put_back() {
 install() {
   local dry="$1" mod_only="$2" add_key="$3" failed=0 put_failed=0 mod_plan tabs_plan="" layout_plan="" status lkey
   check_app_home
+  BAR="$(main_bar)"
+  PATCH="$(patch_for "$BAR")"
   need diff "install diffutils"
   need cmp "install diffutils"
   if [ "$mod_only" = 1 ]; then
@@ -447,8 +459,8 @@ install() {
   else
     need jq "install it (macOS: brew install jq; Debian and Ubuntu: sudo apt install jq)"
     need patch "install it (Debian and Ubuntu: sudo apt install patch)"
-    [ -f "$APP_HOME/mods/tabs/main.js" ] && [ -f "$APP_HOME/layouts/main.json" ] ||
-      die "$APP_HOME has no mods/tabs/main.js or layouts/main.json, which Herdr writes when it starts: start Herdr once, or set HERDR_APP_HOME"
+    [ -f "$APP_HOME/mods/$BAR/main.js" ] && [ -f "$APP_HOME/layouts/main.json" ] ||
+      die "$APP_HOME has no mods/$BAR/main.js or layouts/main.json, which Herdr writes when it starts: start Herdr once, or set HERDR_APP_HOME"
   fi
   if ! command -v fizzy >/dev/null 2>&1; then say "fizzy: the fizzy CLI is not on PATH; the panel needs version 4 or newer (README.md)"; fi
   find_herdr
@@ -578,14 +590,16 @@ take_out() {
 # only while it stays ($1 is 1 when it goes).
 TABS_USERS="" TABS_USER_LINES=""
 find_tabs_users() {
-  local f name
+  local f name base
+  base="$(cloned_name "$APP_HOME/mods/$TABS")"
+  herdr_bar "$base" || base=tabs
   for f in "$APP_HOME"/layouts/*.json; do
     [ -f "$f" ] || continue
     name="${f##*/}"; name="${name%.json}"
     if [ "$name" = "$LAYOUT" ] && [ "$1" = 1 ]; then continue; fi
     jq -e --arg tabs "$TABS" 'any(.. | objects; .content.mod? == $tabs)' "$f" >/dev/null 2>&1 || continue
     TABS_USERS="${TABS_USERS:+$TABS_USERS, }$name"
-    TABS_USER_LINES="${TABS_USER_LINES:+$TABS_USER_LINES$NL}  f=\"$f\"; t=\"\$(mktemp \"\$f.XXXXXX\")\" && jq '(.. | objects | select(.content.mod? == \"$TABS\") | .content.mod) |= \"tabs\"' \"\$f\" > \"\$t\" && mv \"\$t\" \"\$f\" || rm -f \"\$t\""
+    TABS_USER_LINES="${TABS_USER_LINES:+$TABS_USER_LINES$NL}  f=\"$f\"; t=\"\$(mktemp \"\$f.XXXXXX\")\" && jq '(.. | objects | select(.content.mod? == \"$TABS\") | .content.mod) |= \"$base\"' \"\$f\" > \"\$t\" && mv \"\$t\" \"\$f\" || rm -f \"\$t\""
   done
   return 0
 }

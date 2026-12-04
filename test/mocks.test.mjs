@@ -2,7 +2,7 @@ import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
 import { state, calls, io, reset, agents, hc, notify, nextCommand, sendCommand, run, setShared, openOverlay, exec, readTextFile, knownAgents } from "./mocks/herdr.mjs";
 import { InputState, Input, TextareaState, Textarea, TextView } from "./mocks/gpui-base.mjs";
-import { makeElement, nodeOf, find, all, PANEL_STYLES } from "./mocks/element.mjs";
+import { makeElement, nodeOf, find, all, PANEL_STYLES, SHEET_TABS_STYLES } from "./mocks/element.mjs";
 import { div } from "./mocks/gpui-kit.mjs";
 import { makeCx, drawn } from "./helpers.mjs";
 
@@ -86,7 +86,7 @@ test("TextView.html makes an element with that id that carries the html and take
 
 test("the builders the Fizzy panel adds are accepted, and a made-up one still fails", () => {
   assert.ok(PANEL_STYLES.length > 0);
-  for (const name of PANEL_STYLES) assert.equal(nodeOf(makeElement("div")[name](4)).style[name], 4, name);
+  for (const name of [...PANEL_STYLES, ...SHEET_TABS_STYLES]) assert.equal(nodeOf(makeElement("div")[name](4)).style[name], 4, name);
   assert.throws(() => makeElement("div").wobble_sideways(2), /not a builder method/);
 });
 
