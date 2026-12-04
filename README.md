@@ -80,7 +80,8 @@ when only one card is found, that card opens.
 
 ### Notifications
 
-Every 30 seconds, also while the panel is hidden, the panel checks your unread notifications. Each new one pops up as a
+Every 30 seconds, also while the panel is hidden, the panel checks your unread notifications; while Herdr itself is
+hidden it waits, and checks the moment Herdr shows again. Each new one pops up as a
 Herdr toast (at most three per check, then "N more in Fizzy"). Click a toast to open its card. The Fizzy button on the
 tab bar shows a dot while you have unread notifications.
 
@@ -140,9 +141,9 @@ git clone https://github.com/demirelio/herdr-fizzy.git && cd herdr-fizzy
                            # add --dry-run to any of them to see what would change, changing nothing
 ```
 
-In Herdr's app folder (`~/.config/herdr-app`) it puts `mods/fizzy`, the panel; `mods/fizzy-tabs`, Herdr's own tab bar
-plus a Fizzy button after Files and Changes; and `layouts/fizzy-core.json`, Herdr's `main` layout with the Fizzy page
-added to the right panel. The panel stays hidden and Files stays in front until you pick Fizzy. When Herdr is running
+In Herdr's app folder (`~/.config/herdr-app`) it puts `mods/fizzy`, the panel; `mods/fizzy-tabs`, the tab bar Herdr's
+`main` shows (`sheet-tabs` since Herdr 0.1.19, `tabs` before) plus a Fizzy button after Files and Changes; and
+`layouts/fizzy-core.json`, Herdr's `main` layout with the Fizzy page added to the right panel. The panel stays hidden and Files stays in front until you pick Fizzy. When Herdr is running
 and shows `main`, the script switches it to `fizzy-core`. Herdr reloads mods, layouts and `keys.json` as their files
 change, so there is nothing to restart.
 
@@ -160,6 +161,8 @@ when Herdr updates, and any edit makes the whole file yours, which stops that. S
   images, and nothing else.
 - **It polls.** While the panel is shown it reads what is on screen every 30 seconds. Unread notifications are read
   every 30 seconds even while the panel is hidden, which feeds the toasts, the Inbox count and the tab bar's dot.
+  While Herdr itself is hidden (minimized, covered, on another Space) it reads nothing; what it skipped is read the
+  moment Herdr shows again.
 - **It caches.** A copy of each board you opened, and the step and comment counts of your last 400 cards, are kept in
   Herdr's local storage, so the panel shows at once on the next start.
 - **It finds the board from `.fizzy.yaml`.** The panel looks for the nearest one in or above the active space's folder
@@ -167,7 +170,8 @@ when Herdr updates, and any edit makes the whole file yours, which stops that. S
 - **Hand-offs use the clipboard.** The reference goes on the clipboard for a moment, is pasted into the agent, and the
   text you had there is put back.
 - **The tab bar is Herdr's own plus a patch.** `fizzy-tabs` adds the Fizzy button and its dot, which reads the shared
-  value `fizzy.unread`. Other mods can read it too.
+  value `fizzy.unread`. Other mods can read it too. There is a patch for each of Herdr's tab bars: `sheet-tabs`, which
+  `main` shows since Herdr 0.1.19, and the older `tabs`.
 - **The panel takes key commands.** Bind `"<key>": "fizzy.<command>"` in `keys.json`.
 
 ## Keys

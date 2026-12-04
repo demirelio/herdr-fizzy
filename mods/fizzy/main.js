@@ -2,7 +2,7 @@
 // so it leaves a request in shared state for the panel.
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, TextareaState, Textarea, TextView } from "gpui-base";
-import { exec, checking, agents, panes, spaces, focused, knownAgents, theme, shared, setShared, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, nextCommand } from "herdr";
+import { exec, checking, agents, panes, spaces, focused, knownAgents, theme, shared, setShared, layout, home, appHome, props, run, notify, openOverlay, closeOverlay, nextCommand, window as herdrWindow } from "herdr";
 import { textPx } from "./text.js";
 import { besideSpot } from "./beside.js";
 import {
@@ -36,6 +36,7 @@ const CARD_REFS = 300, LOOKUP_DELAY = 300;
 const NARROW = 340, WIDE = 440;
 const ROUND = 30;
 const bareInLayout = () => props()?.bare === true;
+const herdrHidden = () => herdrWindow()?.visible === false;
 // At SEARCH_WIDE the centered views leave the inline search field about 130 px.
 const SEARCH_WIDE = 560;
 const BOARD_FILTERS = [{ key: "mine", icon: "user", tip: "My cards" }, { key: "golden", icon: "star", tip: "Golden cards" }, { key: "pinned", icon: "pin", tip: "Pinned cards" }];
@@ -327,6 +328,7 @@ export default class Fizzy extends View {
     this.handled = shared("fizzy.request")?.id ?? null;
     this.choiceSeen = shared("fizzy.board")?.id ?? null;
     this.shown = fizzyVisible(layout());
+    this.missed = new Set();
     // The session Start is waiting for: { name, text, agent, before (the addresses that ran before it), at, found: { address, at } }.
     // One at a time: a newer Start replaces it. Looked at by the request timer (see takeStart), never by a draw.
     this.starting = null;
@@ -419,20 +421,24 @@ export default class Fizzy extends View {
     this.spaceBoard(cx); // the space's board is asked now, so it is likely known by the first draw
     // Board reads once syncBoard knows its board; Inbox and Pins are read above.
     if (this.view === "mine") this.refreshList(cx);
-    cx.timer.every(POLL_VIEW, cx => { if (fizzyVisible(layout())) this.poll(cx); });
+    cx.timer.every(POLL_VIEW, cx => { if (this.mayRead("view") && fizzyVisible(layout())) this.poll(cx); });
     // The unread notifications are asked even while the panel is hidden (the Inbox's list, the toasts, and fizzy.unread for other mods).
-    cx.timer.every(POLL_INBOX, cx => this.pollUnread(cx));
+    cx.timer.every(POLL_INBOX, cx => { if (this.mayRead("unread")) this.pollUnread(cx); });
     // A hidden copy is never drawn, so render cannot see the panel go away. Note it here, so the first draw
     // after it shows again knows it is back and reads again.
-    cx.timer.every(1000, () => { if (!fizzyVisible(layout())) this.shown = false; });
+    cx.timer.every(1000, cx => {
+      this.catchUp(cx);
+      if (!fizzyVisible(layout())) this.shown = false;
+    });
     // A popup's request is also polled here: a popup left open while the panel is hidden has no draw to hand it to.
     // The other take* calls do work a draw must not start.
     cx.timer.every(REQUEST_EVERY, cx => {
+      if (herdrHidden()) return;
       this.takeRequest(cx); this.takePending(cx); this.takeStart(cx); this.takeAvatars(cx); this.takeLabels(cx); this.takeCounts(cx); this.takeRich(cx);
       if (this.unfinishedDraw && this.canDrawLessText()) cx.notify();
       if (this.countsLanded) { this.countsLanded = false; cx.notify(); }
     });
-    cx.timer.every(AVATAR_EVERY, cx => this.loadUsers(cx));
+    cx.timer.every(AVATAR_EVERY, cx => { if (this.mayRead("users")) this.loadUsers(cx); });
     // Key commands ("<key>": "fizzy.<command>" in keys.json) and Herdr's `fizzy.<command>` run: panel copies only.
     // Herdr delivers a command to shown copies only, so none comes while the panel is hidden.
     cx.spawn(async cx => {
@@ -1383,6 +1389,19 @@ export default class Fizzy extends View {
     if (this.editing) return;
     if (this.detail) this.loadCard(cx, false);
     else if (this.view !== "inbox" && (this.view !== "mine" || force || ++this.ticks % 2 === 0)) this.refreshList(cx);
+  }
+
+  mayRead(work) {
+    if (herdrHidden()) { this.missed.add(work); return false; }
+    this.missed.delete(work);
+    return true;
+  }
+
+  catchUp(cx) {
+    if (herdrHidden()) return;
+    if (this.missed.delete("unread")) this.pollUnread(cx);
+    if (this.missed.delete("users")) this.loadUsers(cx);
+    if (this.missed.delete("view") && fizzyVisible(layout())) { this.shown = true; this.poll(cx, true); }
   }
 
   // Also reads the boards (one may be new) and the config (the account may have changed).
@@ -3494,7 +3513,8 @@ export default class Fizzy extends View {
     if (!checking()) {
       this.syncBoard(cx);
       this.takeRequest(cx, true);
-      if (became) this.poll(cx, true);
+      if (became) this.missed.add("view");
+      this.catchUp(cx);
     }
     const t = theme(), d = this.detail, picking = this.selected.size > 0;
     const lists = !this.settingsOpen && !d, fresh = Boolean(d) && this.fresh === d.number;

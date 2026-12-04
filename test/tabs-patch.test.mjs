@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { state, calls, reset, sendCommand } from "./mocks/herdr.mjs";
 import { find, ids, fire } from "./mocks/element.mjs";
 import { ROOT, makeCx, drawn, layoutWith, space } from "./helpers.mjs";
+import { readPatch, assertWellFormed, assembleAround } from "./patch-hunks.mjs";
 
 // tabs/fizzy-button.patch, read hunk by hunk. Its code runs in a tab bar assembled from the patch's own lines: each
 // hunk's old (or new) side at the line its header gives, and invented code in the lines the patch does not show. No
@@ -17,18 +18,7 @@ const PATCH = join(ROOT, "tabs/fizzy-button.patch");
 const KEYS = JSON.parse(readFileSync(join(ROOT, "tabs/keys.json"), "utf8"));
 const patchText = readFileSync(PATCH, "utf8");
 
-const [fileHeader, ...hunkTexts] = patchText.split(/^(?=@@ )/m);
-const HUNKS = hunkTexts.map(text => {
-  const [head, ...body] = text.split("\n");
-  if (body.at(-1) === "") body.pop();
-  const [, oldStart, oldCount = "1", newStart, newCount = "1"] = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(head) ?? [];
-  return {
-    head, body, oldStart: Number(oldStart), oldCount: Number(oldCount), newStart: Number(newStart), newCount: Number(newCount),
-    old: body.filter(l => l[0] !== "+").map(l => l.slice(1)),
-    new: body.filter(l => l[0] !== "-").map(l => l.slice(1)),
-    added: body.filter(l => l[0] === "+").map(l => l.slice(1)),
-  };
-});
+const { hunks: HUNKS } = readPatch(patchText);
 
 // Invented code for the lines between hunks, defining only the names the hunks use: GAPS[i] ends right before hunk i,
 // after as many blank lines as the headers leave room for. The class ends after the last hunk.
@@ -47,17 +37,7 @@ const GAPS = [
   [`      .child(div().id("tab-scroll"))`],
 ];
 const END = ["  }", "}", ""];
-assert.equal(HUNKS.length, GAPS.length, "GAPS has the invented code before each hunk of the patch");
-
-function assemble(side) {
-  const lines = [];
-  HUNKS.forEach((hunk, i) => {
-    const room = (side === "old" ? hunk.oldStart : hunk.newStart) - 1 - lines.length;
-    assert.ok(room >= GAPS[i].length, `the code before hunk ${i + 1} has ${GAPS[i].length} lines and the patch leaves room for ${room}`);
-    lines.push(...Array(room - GAPS[i].length).fill(""), ...GAPS[i], ...hunk[side]);
-  });
-  return [...lines, ...END].join("\n");
-}
+const assemble = side => assembleAround(HUNKS, { inventedBeforeHunk: GAPS, inventedEnd: END }, side);
 const STOCK = assemble("old"), PATCHED = assemble("new");
 
 const tmp = mkdtempSync(join(tmpdir(), "tabs-patch-"));
@@ -83,19 +63,7 @@ async function load(name, source) {
 const Tabs = await load("tabs", PATCHED);
 
 test("the patch is well formed: one file, and hunks in order whose lines match their headers' counts, each shifted by what the hunks before it add", () => {
-  assert.match(fileHeader, /^--- a\/main\.js\n\+\+\+ b\/main\.js\n$/);
-  assert.ok(patchText.endsWith("\n"));
-  assert.ok(HUNKS.length > 0);
-  let shift = 0, end = 0;
-  for (const hunk of HUNKS) {
-    assert.ok(hunk.body.every(l => /^[ +-]/.test(l)), hunk.head);
-    assert.equal(hunk.old.length, hunk.oldCount, hunk.head);
-    assert.equal(hunk.new.length, hunk.newCount, hunk.head);
-    assert.ok(hunk.oldStart > end, `${hunk.head} starts after the hunk before it`);
-    assert.equal(hunk.newStart, hunk.oldStart + shift, hunk.head);
-    shift += hunk.newCount - hunk.oldCount;
-    end = hunk.oldStart + hunk.oldCount - 1;
-  }
+  assertWellFormed(patchText);
 });
 
 test("the patch applies at fuzz 0 to a tab bar with its old lines, each hunk at its header's line, leaves no .orig or .rej, and reverses byte for byte", () => {
