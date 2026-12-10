@@ -247,8 +247,11 @@ drag it into a terminal to drop its file there (Claude Code, for one, attaches a
 Images are downloaded once, three at a time, and kept in Herdr's app folder, in `data/fizzy/files`: one attached in
 Fizzy through the `fizzy` CLI, one linked from the web through `curl`. Any other file, an image over 15 MiB, and an
 image that won't download show as a chip with a paperclip, the file's name and its size. Click the chip to save the
-file in your Downloads folder under its own name (with " (2)" and so on when that is taken), shown in Finder (on Linux,
-its folder opens); a web image that won't download opens in your browser instead. Refresh tries the images that failed
+file in your Downloads folder under its own name (with " (2)" and so on when that is taken) and open it: a Markdown
+file in the Potion mod, any other text file (CSV, HTML, JSON, code…) in the File Editor mod, each in a pane beside the
+focused one. Without that mod, the file opens in VS Code, else your system's default text editor. An image opens in your
+system's viewer, and any other file is shown in Finder (on Linux, its folder opens). Clicked again while its copy is
+there, the same copy opens. A web image that won't download opens in your browser instead. Refresh tries the images that failed
 again.
 
 To add a file, drop it on the description or comment box: it is uploaded to Fizzy, goes in at the cursor as "🖼 name"

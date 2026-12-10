@@ -12,7 +12,7 @@ import {
   personToken, cardToken, cardUrl, initials, hue, ago, YAML_SCRIPT, parseYaml, chooseBoard,
   AVATAR_SCRIPT, AVATAR_DIR, AVATAR_TTL, AVATAR_BACKOFF, AVATAR_PARALLEL, AVATAR_EVERY, avatarBase, isAvatarFile, photosIn,
   DESC_PREVIEW, COMMENT_PREVIEW, FOLD_SLACK, ELEMENTS_PER_DRAW, PARSE_IN_DRAW, SMALLEST_SHARE,
-  FILE_DIR, FILE_PARALLEL, IMAGE_MAX, FILE_DAYS, FILE_TIMEOUT, IMAGE_SCRIPT, CLIP_SCRIPT, OPEN_SCRIPT, FREE_NAME_SCRIPT, isCachedFile, isMarkdownName, shortHash, fileToken, fileSize,
+  FILE_DIR, FILE_PARALLEL, IMAGE_MAX, FILE_DAYS, FILE_TIMEOUT, IMAGE_SCRIPT, CLIP_SCRIPT, OPEN_SCRIPT, TEXT_SCRIPT, IDE_SCRIPT, FREE_NAME_SCRIPT, isCachedFile, isMarkdownName, shortHash, fileToken, fileSize,
   WRITE_SCRIPT, cardFile, cardMarkdown,
   targetAgent, agentLabel, fizzyVisible, menuRows, menuHeight, FRAME, ROW, activePeople,
   groupsConfig, groupOf, boardGroups, ownHidden, addGroup, renameGroup, setMatch, setGroupHidden, removeGroup, placeBoard, placeBoardAt, listedBoards, moveGroup, setBoardHidden,
@@ -214,19 +214,56 @@ function pasteInto(text, cx, agent, { bring = false, none = "Copied — no agent
 
 const insertText = (text, cx) => pasteInto(text, cx, targetAgent({ agents: agents(), focused: focused() }));
 
-const MARKDOWN_MOD = "potion";
+const MARKDOWN_MOD = "potion", EDITOR_MOD = "file-editor";
+
+const focusedPane = () => {
+  const all = panes(), f = focused();
+  return all.find(p => p.pane === f?.pane) ?? all.find(p => p.tab === f?.tab) ?? null;
+};
+const installed = async mod => (await exec("test", ["-f", `${appHome()}/mods/${mod}/mod.json`]).catch(() => null))?.code === 0;
+const isText = async path => (await exec("sh", ["-c", TEXT_SCRIPT, "fizzy", path]).catch(() => null))?.code === 0;
+
+async function openInIde(path) {
+  const r = await exec("sh", ["-c", IDE_SCRIPT, "fizzy", path]);
+  if (r?.code !== 0) throw `Couldn't open ${path.split("/").pop()}: ${String(r?.stderr ?? "").trim() || "no editor found"}`;
+}
+
 // Mods can't import each other, so this follows Potion's openMarkdown with place "pane", and reads its registry
 // of which pane shows which file (pane id -> "machine:path"): the file's pane in the focused tab gets the focus, else a pane
 // opens in that tab's newest corner (beside.js); with no pane to open beside, the file gets a tab of its own.
 async function showMarkdown(file) {
-  const all = panes(), f = focused(), known = shared(`${MARKDOWN_MOD}.panes`) ?? {};
-  const anchor = all.find(p => p.pane === f?.pane) ?? all.find(p => p.tab === f?.tab);
+  const all = panes(), known = shared(`${MARKDOWN_MOD}.panes`) ?? {};
+  const anchor = focusedPane();
   const open = anchor && all.find(p => p.tab === anchor.tab && p.mod === MARKDOWN_MOD && known[p.pane] === `:${file}`);
   if (open) run("pane.focus", { pane: open.pane });
   else if (anchor) {
     const spot = await besideSpot(anchor);
     run("pane.split", { direction: spot.direction, pane: spot.pane, mod: MARKDOWN_MOD, props: { file } });
   } else run("tab.new", { name: file.split("/").pop(), mod: MARKDOWN_MOD, props: { file } });
+}
+
+// The file-editor mod's protocol: `file-editor.open` names the tab whose editor takes the file, and an editor split in is
+// given that tab as its props. One editor a tab, so the focused tab's editor gets the file, else one opens in that tab's
+// newest corner (beside.js). False with no tab to open it in: an editor can't be given a tab that is not there yet.
+async function showInEditor(file) {
+  const anchor = focusedPane();
+  if (!anchor) return false;
+  const editor = panes().find(p => p.tab === anchor.tab && p.mod === EDITOR_MOD);
+  const spot = editor ? null : await besideSpot(anchor);
+  setShared(`${EDITOR_MOD}.open`, { tab: anchor.tab, path: file, on: null, at: Date.now() });
+  if (editor) run("pane.focus", { pane: editor.pane });
+  else run("pane.split", { direction: spot.direction, pane: spot.pane, mod: EDITOR_MOD, props: { tab: anchor.tab } });
+  return true;
+}
+
+// A file saved from a card: Markdown in Potion, other text in the file editor, each without its mod in the IDE (IDE_SCRIPT);
+// an image in the system's viewer, and any other file shown in its folder.
+async function openSaved(file, path) {
+  if (isMarkdownName(file.filename)) return (await installed(MARKDOWN_MOD)) ? showMarkdown(path) : openInIde(path);
+  if (file.image) return exec("sh", ["-c", OPEN_SCRIPT, "fizzy", "open", path]);
+  if (!(await isText(path))) return exec("sh", ["-c", OPEN_SCRIPT, "fizzy", "reveal", path]);
+  if ((await installed(EDITOR_MOD)) && (await showInEditor(path))) return;
+  return openInIde(path);
 }
 
 function live(extra) {
@@ -1235,8 +1272,7 @@ export default class Fizzy extends View {
           keep("saved", Object.fromEntries([...others, [file.key, path]]));
           notify({ title: "Fizzy", body: "Saved to Downloads", level: "info" });
         }
-        if (isMarkdownName(file.filename)) await showMarkdown(path);
-        else await exec("sh", ["-c", OPEN_SCRIPT, "fizzy", file.image ? "open" : "reveal", path]);
+        await openSaved(file, path);
       } finally { this.saving.delete(file.key); }
     });
   }
@@ -3420,7 +3456,7 @@ export default class Fizzy extends View {
 
   fileChip(t, id, f, column) {
     const size = fileSize(f.size);
-    const tip = !f.sgid ? "Open in the browser" : isMarkdownName(f.filename) ? "Save to Downloads and open beside" : f.image ? "Save to Downloads and open" : "Save to Downloads";
+    const tip = f.sgid ? "Save to Downloads and open" : "Open in the browser";
     return h_flex().id(id).h(30).max_w(column).px(8).gap(6).flex_none().items_center().rounded(6).border_1().border_color(t.border).bg(t.raised)
       .cursor_pointer().hover(s => s.bg(t.hover)).tooltip(tip)
       .on_mouse_down("left", (e, cx) => this.pressButton(e, cx))

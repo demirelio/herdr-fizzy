@@ -176,8 +176,8 @@ one folds the card's texts and shows half as much of each; the 300 ms timer asks
   middle. A caption goes under it in 12 px `muted`.
 - A file (and an image over 15 MiB, or one that failed to download): a 30 px chip at most the text's width, padding 8,
   gap 6, rounded 6, 1 px `border`, `raised` (`hover` on hover): a 13 px paperclip in `muted`, the name (cut), the size
-  in 11 px `dim` (`820 KB`, `3.4 MB`; none when unknown). Tooltip "Save to Downloads", or "Open in the browser" for an
-  image from the web.
+  in 11 px `dim` (`820 KB`, `3.4 MB`; none when unknown). Tooltip "Save to Downloads and open", or "Open in the
+  browser" for an image from the web.
 
 **Reactions**, under a comment once its reactions are read, indented 26 px, wrapping, gap 4: a chip per emoji, 22 px
 high, padding 7, gap 4, rounded 11, 12 px, with the emoji and its count in `muted`; yours with a 1 px `accent` border
@@ -362,8 +362,15 @@ dot after the label while `fizzy.unread` is above zero.
   (`files`). An attachment comes through the CLI, a web image through `curl`. One over 15 MiB, or that failed, is a
   file chip; Refresh tries the failed ones again. A click on an image opens it in the system's viewer, and dragged into
   a terminal it drops its file there (`drag_paths`); a click on a file chip
-  saves it as `~/Downloads/<name>` (`<base> (2)<ext>` and so on when taken), reveals it (Finder on macOS, its folder
-  on Linux) and toasts `Saved to Downloads`; a web image with no sgid opens in the browser. Files dropped on an editor
+  saves it as `~/Downloads/<name>` (`<base> (2)<ext>` and so on when taken), toasts `Saved to Downloads` and opens it.
+  Markdown opens in the `potion` mod (its pane for that file in the focused tab, else a pane in the tab's newest corner,
+  else a tab of its own). A file with no NUL byte (the `file-editor` mod's test for text) opens in that mod: shared
+  `file-editor.open` `{ tab, path, on: null, at }` for the focused tab, whose editor pane gets the focus, else an editor
+  split into the tab's newest corner with props `{ tab }`. A mod is there when `<appHome>/mods/<name>/mod.json` is; with
+  no such mod, or no tab for the editor, the file opens in VS Code (`code`, or the copy in the app), else the system's
+  default text editor (`open -t`, `xdg-open` on Linux); none found is an error toast `Couldn't open <name>: <why>`. An
+  image opens in the system's viewer; any other file is revealed (Finder on macOS, its folder on Linux). A web image with
+  no sgid opens in the browser. Files dropped on an editor
   are uploaded one after another with `upload file <path>` (`Uploading <name>…` meanwhile), each put in at the cursor
   as a token, then a space; saved, it is `<action-text-attachment sgid="<attachable_sgid>">`. A paste with no text
   writes the clipboard's image to `<appHome>/data/fizzy/files/Pasted image <YYYY-MM-DD> at <HH.MM.SS>.png`, uploads it,
@@ -501,9 +508,10 @@ dot after the label while `fizzy.unread` is above zero.
   only, following redirects, at most 15 MiB and 25 s, its type by the answer's content type) into
   `<appHome>/data/fizzy/files/<key>.<ext>`, one that writes the clipboard's image as a PNG (`osascript` reading
   `«class PNGf»` on macOS, else `wl-paste --type image/png` or `xclip -selection clipboard -t image/png -o`), one that
-  opens a file or reveals it (`open` or `open -R` on macOS, `xdg-open` on the file or its folder on Linux), and one
-  that prints a free path in `~/Downloads` (`<name>`, `<name> (2)`, …); and `mkdir -p`, `mv -f` and `rm -f` on the
-  images folder.
+  opens a file or reveals it (`open` or `open -R` on macOS, `xdg-open` on the file or its folder on Linux), one that
+  tells text by a NUL byte (`tr -d '\000' | cmp -s`), one that opens a file in VS Code or the default text editor, and
+  one that prints a free path in `~/Downloads` (`<name>`, `<name> (2)`, …); `test -f` on a saved copy and on a mod's
+  `mod.json`; and `mkdir -p`, `mv -f` and `rm -f` on the images folder.
 - **Art.** Lucide icons in `mods/fizzy/` (24×24, `stroke="currentColor"`): arrow-left, arrow-right, bell, bell-off,
   bot, check, chevron-down, chevron-right, circle-check, copy, external-link, eye, eye-off, insert (Lucide's
   corner-down-left), kanban (square-kanban), link, message-square-text, more (ellipsis), paperclip, pencil, pin,
@@ -600,8 +608,9 @@ dot after the label while `fizzy.unread` is above zero.
 - In a comment, `@` and a person the panel can tag, then Comment, makes a Fizzy mention (the person is notified); `#`
   and a card makes a link that opens that card in the panel.
 - A comment's reaction chip toggles yours in Fizzy (`fizzy reaction list` agrees).
-- An image in a comment shows in place once downloaded; a file's chip saves it to Downloads; a file dropped on the
-  comment box goes in as an attachment.
+- An image in a comment shows in place once downloaded; a file's chip saves it to Downloads and opens it (a CSV in the
+  File Editor beside the focused pane, or in VS Code without that mod); a file dropped on the comment box goes in as an
+  attachment.
 - Settings > Mentions > Learn from a card, given a card whose comment mentions everyone, says everyone can be tagged.
 - With an agent in the focused pane, Insert puts `Fizzy #N "Title" (url)`, followed by a space, in its input, and
   nothing is submitted; with none, the reference is on the clipboard and a toast says so.

@@ -976,6 +976,19 @@ fi
 [ "$1" = reveal ] && f=$(dirname "$f")
 exec xdg-open "$f"`;
 
+// TEXT_SCRIPT exits 0 when the file "$1" holds no NUL byte: the file-editor mod's own test for a file it can edit (a NUL, and
+// it says "A binary file"). Run as sh -c SCRIPT fizzy <path>.
+export const TEXT_SCRIPT = `LC_ALL=C tr -d '\\000' <"$1" | cmp -s - "$1"`;
+
+// IDE_SCRIPT opens the file "$1" in VS Code, else in the system's default text editor (open -t on macOS, xdg-open on Linux).
+// A macOS app's PATH lacks the `code` command VS Code installs, so the copy inside the app is tried too. Run as
+// sh -c SCRIPT fizzy <path>.
+export const IDE_SCRIPT = `for c in code "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code" "$HOME/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"; do
+  command -v "$c" >/dev/null 2>&1 && exec "$c" "$1"
+done
+[ "$(uname -s)" = Darwin ] && exec open -t "$1"
+exec xdg-open "$1"`;
+
 // FREE_NAME_SCRIPT prints the path, in the folder "$1" (made when missing), of a file named "$2$3" (a name with no slash, an
 // extension with its dot) that is not there yet: "$2$3", else "$2 (2)$3", "$2 (3)$3" and so on. Run as sh -c SCRIPT fizzy
 // <folder> <name> <extension>.

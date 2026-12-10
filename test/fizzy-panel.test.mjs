@@ -13,7 +13,7 @@ import { join } from "node:path";
 const {
   POLL_VIEW, POLL_INBOX, REQUEST_EVERY, START_WAIT, READY_WAIT, CONCURRENCY, CARD_PAGE, ref, refs, tabName, menuRows, menuHeight, FRAME, YAML_SCRIPT, fizzyVisible,
   boardRef, AVATAR_SCRIPT, AVATAR_DIR, AVATAR_TTL, AVATAR_BACKOFF, AVATAR_PARALLEL, AVATAR_EVERY, avatarBase, colorOf, JQ,
-  FILE_DIR, FILE_TIMEOUT, IMAGE_SCRIPT, OPEN_SCRIPT, FREE_NAME_SCRIPT, shortHash, cardFile, cardMarkdown, daysAgo, labelFile, labelSvg, LABEL_FONT, lighten,
+  FILE_DIR, FILE_TIMEOUT, IMAGE_SCRIPT, OPEN_SCRIPT, TEXT_SCRIPT, IDE_SCRIPT, FREE_NAME_SCRIPT, shortHash, cardFile, cardMarkdown, daysAgo, labelFile, labelSvg, LABEL_FONT, lighten,
   DESC_PREVIEW, COMMENT_PREVIEW, FOLD_SLACK, ELEMENTS_PER_DRAW, PARSE_IN_DRAW, SMALLEST_SHARE,
 } = await import(modFile("lib.js"));
 // The options of each `fizzy <first>` exec so far.
@@ -9324,8 +9324,8 @@ test("Find mentions automatically is on by default: while someone can't be tagge
 });
 
 const picture = (sgid, more = "") => `<action-text-attachment sgid="${sgid}" content-type="image/png" filename="shot.png" filesize="2048" width="800" height="600"${more}></action-text-attachment>`;
-const scriptsRun = () => calls.exec.filter(c => c.command === "sh" && [IMAGE_SCRIPT, OPEN_SCRIPT, FREE_NAME_SCRIPT].includes(c.args[1]))
-  .map(c => [c.args[1] === IMAGE_SCRIPT ? "image" : c.args[1] === OPEN_SCRIPT ? "open" : "free name", ...c.args.slice(3)]);
+const SCRIPT_NAMES = new Map([[IMAGE_SCRIPT, "image"], [OPEN_SCRIPT, "open"], [TEXT_SCRIPT, "text"], [IDE_SCRIPT, "ide"], [FREE_NAME_SCRIPT, "free name"]]);
+const scriptsRun = () => calls.exec.filter(c => c.command === "sh" && SCRIPT_NAMES.has(c.args[1])).map(c => [SCRIPT_NAMES.get(c.args[1]), ...c.args.slice(3)]);
 
 test("an image in a description is downloaded once into the panel's files, through the CLI by its place among the card's attachments, and drawn at its own aspect ratio, a box saying Loading image… until then", async () => {
   acct.card(101).description_html = `<div><p>Look</p>${picture("sgid-pic", ' caption="The bug"')}</div>`;
@@ -9407,20 +9407,22 @@ test("a web image that won't download is a file chip that opens its address in t
   assert.deepEqual(cx.opened, ["https://example.com/cat.png"]);
 });
 
-test("a file that is not an image is a chip with a paperclip, its name and size; a click saves it in Downloads under a name that is free there, and shows it in its folder", async () => {
+test("a file that is not an image is a chip with a paperclip, its name and size; a click saves it in Downloads under a name that is free there, and one that is not text is shown in its folder", async () => {
   acct.card(101).description_html = '<div><action-text-attachment sgid="sgid-doc" content-type="application/pdf" filename="spec.pdf" filesize="3145728"></action-text-attachment>'
     + '<action-text-attachment sgid="sgid-gone" content-type="application/zip" filename="old.zip"></action-text-attachment></div>';
   acct.attachments[101] = ["sgid-doc"];
+  const path = `${state.home}/Downloads/spec.pdf`;
+  acct.binary.add(path);
   const { cx, tree } = await openDetail();
   const chip = must(tree, "fizzy-desc-html-0");
   assert.deepEqual(chip.kids.map(k => (k.kind === "svg" ? k.path : textOf(k))), ["mods/fizzy/paperclip.svg", "spec.pdf", "3.0 MB"]);
-  assert.equal(chip.style.tooltip, "Save to Downloads");
+  assert.equal(chip.style.tooltip, "Save to Downloads and open");
   assert.equal(acct.asked("card", "attachments").length, 0, "nothing is downloaded until asked");
   click(tree, "fizzy-desc-html-0", cx);
   await cx.settle();
-  const path = `${state.home}/Downloads/spec.pdf`;
   assert.deepEqual(acct.asked("card", "attachments", "download"), [["card", "attachments", "download", "101", "1", "--include-comments", "-o", path]]);
-  assert.deepEqual(scriptsRun(), [["free name", `${state.home}/Downloads`, "spec", ".pdf"], ["open", "reveal", path]]);
+  assert.deepEqual(scriptsRun(), [["free name", `${state.home}/Downloads`, "spec", ".pdf"], ["text", path], ["open", "reveal", path]]);
+  assert.equal(calls.run.length, 0, "no editor for a file with no text");
   assert.equal(calls.notify.at(-1).body, "Saved to Downloads");
   assert.deepEqual(must(tree, "fizzy-desc-html-1").kids.map(k => (k.kind === "svg" ? k.path : textOf(k))), ["mods/fizzy/paperclip.svg", "old.zip"], "no size known: none shown");
   click(tree, "fizzy-desc-html-1", cx);
@@ -9437,7 +9439,7 @@ test("a Markdown file is saved to Downloads once and opens in Potion; clicked ag
   const downloads = () => acct.asked("card", "attachments", "download").length;
   const shown = () => calls.run.filter(([, params]) => params?.mod === "potion");
   const first = await openDetail();
-  assert.equal(must(first.tree, "fizzy-desc-html-0").style.tooltip, "Save to Downloads and open beside");
+  assert.equal(must(first.tree, "fizzy-desc-html-0").style.tooltip, "Save to Downloads and open");
   click(first.tree, "fizzy-desc-html-0", first.cx);
   click(first.tree, "fizzy-desc-html-0", first.cx);
   await first.cx.settle();
@@ -9480,6 +9482,72 @@ test("an image drawn as a file is saved to Downloads and opens with the system's
   click(tree, "fizzy-desc-html-0", cx);
   await cx.settle();
   assert.deepEqual(scriptsRun(), [["free name", `${state.home}/Downloads`, "shot", ".png"], ["open", "open", `${state.home}/Downloads/shot.png`]]);
+});
+
+const sheet = (sgid = "sgid-csv", name = "sales.csv") => `<action-text-attachment sgid="${sgid}" content-type="text/csv" filename="${name}" filesize="512"></action-text-attachment>`;
+const editorRuns = () => calls.run.filter(([, params]) => params?.mod === "file-editor" || params?.pane === "ed");
+const editorAsked = () => calls.setShared.filter(([key]) => key === "file-editor.open").map(([, value]) => value);
+function focusTab(...more) {
+  state.spaces = [space("s1", "notes", { active: true })];
+  state.panes = [pane("p1", "s1-tab", state.home, { focused: true }), ...more];
+  state.focused = { space: "s1", tab: "s1-tab", pane: "p1", terminal: "t-p1", shown: null, agent: null, cwd: state.home };
+}
+
+test("a text file (a CSV) opens in the file editor: one split into the focused tab, given that tab, takes it; with an editor in the tab already, that one gets it and the focus", async () => {
+  acct.card(101).description_html = `<div>${sheet()}${sheet("sgid-html", "page.html")}</div>`;
+  acct.attachments[101] = ["sgid-csv", "sgid-html"];
+  const { tree, cx } = await openDetail();
+  focusTab();
+  const before = Date.now();
+  click(tree, "fizzy-desc-html-0", cx);
+  await cx.settle();
+  const csv = `${state.home}/Downloads/sales.csv`;
+  assert.deepEqual(scriptsRun().slice(1), [["text", csv]], "its text is checked, and nothing else runs for it");
+  assert.deepEqual(editorRuns(), [["pane.split", { direction: "right", pane: "p1", mod: "file-editor", props: { tab: "s1-tab" } }]]);
+  const [asked] = editorAsked();
+  assert.deepEqual({ ...asked, at: 0 }, { tab: "s1-tab", path: csv, on: null, at: 0 }, "the editor's request: this tab, the file, here");
+  assert.ok(asked.at >= before && asked.at <= Date.now(), "stamped now, so the editor takes it while it is fresh");
+  focusTab(pane("ed", "s1-tab", null, { mod: "file-editor" }));
+  click(tree, "fizzy-desc-html-1", cx);
+  await cx.settle();
+  assert.deepEqual(editorRuns().slice(1), [["pane.focus", { pane: "ed" }]], "no second editor in the tab");
+  assert.deepEqual(editorAsked().at(-1).path, `${state.home}/Downloads/page.html`);
+});
+
+test("without the file editor a text file opens in the IDE, and without Potion a Markdown file does; nothing is split in for a mod that is not there", async () => {
+  acct.card(101).description_html = `<div>${sheet()}<action-text-attachment sgid="sgid-md" content-type="text/markdown" filename="plan.md" filesize="2048"></action-text-attachment></div>`;
+  acct.attachments[101] = ["sgid-csv", "sgid-md"];
+  acct.mods = new Set();
+  const { tree, cx } = await openDetail();
+  focusTab();
+  click(tree, "fizzy-desc-html-0", cx);
+  await cx.settle();
+  click(tree, "fizzy-desc-html-1", cx);
+  await cx.settle();
+  const ide = scriptsRun().filter(([name]) => name === "ide");
+  assert.deepEqual(ide, [["ide", `${state.home}/Downloads/sales.csv`], ["ide", `${state.home}/Downloads/plan.md`]]);
+  assert.deepEqual([calls.run, editorAsked()], [[], []]);
+});
+
+test("with no tab to put the file editor in, a text file opens in the IDE", async () => {
+  acct.card(101).description_html = `<div>${sheet()}</div>`;
+  acct.attachments[101] = ["sgid-csv"];
+  const { tree, cx } = await openDetail();
+  click(tree, "fizzy-desc-html-0", cx);
+  await cx.settle();
+  assert.deepEqual(scriptsRun().at(-1), ["ide", `${state.home}/Downloads/sales.csv`]);
+  assert.deepEqual([calls.run, editorAsked()], [[], []]);
+});
+
+test("an IDE that can't be found says so, with the file's name", async () => {
+  acct.card(101).description_html = `<div>${sheet()}</div>`;
+  acct.attachments[101] = ["sgid-csv"];
+  acct.mods = new Set();
+  acct.noIde = true;
+  const { tree, cx } = await openDetail();
+  click(tree, "fizzy-desc-html-0", cx);
+  await cx.settle();
+  assert.equal(errors().at(-1).body, "Couldn't open sales.csv: xdg-open: not found");
 });
 
 test("files dropped on the comment box are uploaded one after another, each put in as a token at the cursor; the comment carries them as attachments", async () => {
